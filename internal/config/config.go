@@ -17,6 +17,8 @@ type Config struct {
 	CORSOrigins []string
 
 	DB Pool
+	// DBLogSQL in mọi câu SQL; chỉ bật khi phát triển.
+	DBLogSQL bool
 }
 
 // Pool giới hạn số kết nối tới database.
@@ -32,6 +34,7 @@ func Load() (Config, error) {
 	cfg := Config{
 		Port:        getenv("PORT", "8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
+		DBLogSQL:    os.Getenv("DB_LOG_SQL") == "true",
 		CORSOrigins: strings.Split(getenv("CORS_ORIGINS", "http://localhost:3000"), ","),
 	}
 	if cfg.DatabaseURL == "" {

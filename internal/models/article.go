@@ -13,4 +13,9 @@ type Article struct {
 	AuthorID    uint   `gorm:"index;not null"`
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+
+	Author User // Belongs To
+	// Xóa bài thì DB tự xóa comment và dòng trong article_tags.
+	Comments []Comment `gorm:"constraint:OnDelete:CASCADE"`
+	Tags     []Tag     `gorm:"many2many:article_tags;constraint:OnDelete:CASCADE"`
 }

@@ -13,6 +13,8 @@ type Options struct {
 	CORSOrigins []string
 	Articles    handlers.ArticleRepository
 	Tags        handlers.TagRepository
+	Comments    handlers.CommentRepository
+	Users       handlers.UserFinder
 }
 
 // New dựng Echo đã gắn middleware và route, dùng chung cho main và test.
@@ -41,13 +43,20 @@ func register(e *echo.Echo, opts Options) {
 	tags := handlers.NewTagHandler(opts.Tags)
 	api.GET("/tags", tags.List)
 
-	articles := handlers.NewArticleHandler(opts.Articles)
+	articles := handlers.NewArticleHandler(opts.Articles, opts.Users)
 	ag := api.Group("/articles")
 	ag.GET("", articles.List)
 	ag.POST("", articles.Create)
 	ag.GET("/:slug", articles.Get)
 	ag.PUT("/:slug", articles.Update)
 	ag.DELETE("/:slug", articles.Delete)
+
+	comments := handlers.NewCommentHandler(opts.Articles, opts.Comments, opts.Users)
+	ag.GET("/:slug/comments", comments.List)
+	ag.POST("/:slug/comments", comments.Create)
+
+	profiles := handlers.NewProfileHandler(opts.Users)
+	api.GET("/profiles/:username", profiles.Get)
 
 	users := api.Group("/users")
 	users.POST("", handlers.NotImplemented)

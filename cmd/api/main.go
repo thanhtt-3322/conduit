@@ -31,7 +31,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	db, err := repository.Open(cfg.DatabaseURL, cfg.DB)
+	db, err := repository.Open(cfg.DatabaseURL, cfg.DB, cfg.DBLogSQL)
 	if err != nil {
 		return err
 	}
@@ -54,6 +54,8 @@ func run() error {
 		CORSOrigins: cfg.CORSOrigins,
 		Articles:    repository.NewArticleRepository(db),
 		Tags:        repository.NewTagRepository(db),
+		Comments:    repository.NewCommentRepository(db),
+		Users:       repository.NewUserRepository(db),
 	})
 	for _, r := range e.Router().Routes() {
 		e.Logger.Info("route", "method", r.Method, "path", r.Path)

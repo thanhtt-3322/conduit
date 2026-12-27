@@ -11,6 +11,7 @@ import (
 	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 
 	"github.com/thanhtt-3322/conduit/internal/config"
 	"github.com/thanhtt-3322/conduit/internal/models"
@@ -18,8 +19,15 @@ import (
 )
 
 // Open mở connection pool. Chỉ gọi một lần khi khởi động.
-func Open(dsn string, pool config.Pool) (*gorm.DB, error) {
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{TranslateError: true})
+func Open(dsn string, pool config.Pool, logSQL bool) (*gorm.DB, error) {
+	level := logger.Warn
+	if logSQL {
+		level = logger.Info
+	}
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+		TranslateError: true, // lỗi trùng khóa thành gorm.ErrDuplicatedKey
+		Logger:         logger.Default.LogMode(level),
+	})
 	if err != nil {
 		return nil, fmt.Errorf("repository: connect database: %w", err)
 	}
@@ -33,8 +41,10 @@ func Open(dsn string, pool config.Pool) (*gorm.DB, error) {
 	return db, nil
 }
 
-// Migrate tạo schema. Mỗi bảng chỉ do MỘT cơ chế quản lý:
-// users và tags do golang-migrate, phần còn lại do AutoMigrate.
+// Migrate tạo schema. users và tags do golang-migrate quản lý, phần còn lại
+// (articles, comments, article_tags) do AutoMigrate. Vì có quan hệ, AutoMigrate
+// cũng ngó qua users/tags, nên struct của chúng phải khớp file SQL để nó không
+// phải chạy lệnh DDL nào trên hai bảng đó.
 func Migrate(db *gorm.DB, dsn string) error {
 	if err := migrateUp(dsn); err != nil {
 		return err

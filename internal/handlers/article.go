@@ -18,19 +18,20 @@ import (
 type ArticleRepository interface {
 	List(ctx context.Context) ([]models.Article, int64, error)
 	FindBySlug(ctx context.Context, slug string) (*models.Article, error)
-	Create(ctx context.Context, a *models.Article) error
+	CreateWithTags(ctx context.Context, a *models.Article, tags []string) error
 	Update(ctx context.Context, a *models.Article) error
 	Delete(ctx context.Context, a *models.Article) error
 }
 
 // ArticleHandler phục vụ /api/articles.
 type ArticleHandler struct {
-	repo ArticleRepository
+	repo  ArticleRepository
+	users UserFinder
 }
 
 // NewArticleHandler nhận dependency qua constructor.
-func NewArticleHandler(repo ArticleRepository) *ArticleHandler {
-	return &ArticleHandler{repo: repo}
+func NewArticleHandler(repo ArticleRepository, users UserFinder) *ArticleHandler {
+	return &ArticleHandler{repo: repo, users: users}
 }
 
 // createArticleRequest là DTO riêng: chỉ chứa field client được phép gửi.
@@ -76,6 +77,10 @@ func (h *ArticleHandler) Get(c *echo.Context) error {
 
 // Create trả POST /api/articles.
 func (h *ArticleHandler) Create(c *echo.Context) error {
+	author, err := debugUser(c, h.users)
+	if err != nil {
+		return err
+	}
 	var req createArticleRequest
 	if err := c.Bind(&req); err != nil {
 		return err
@@ -88,10 +93,12 @@ func (h *ArticleHandler) Create(c *echo.Context) error {
 		Title:       req.Article.Title,
 		Description: req.Article.Description,
 		Body:        req.Article.Body,
+		AuthorID:    author.ID,
 	}
-	if err := h.repo.Create(c.Request().Context(), a); err != nil {
+	if err := h.repo.CreateWithTags(c.Request().Context(), a, req.Article.TagList); err != nil {
 		return articleWriteError(err)
 	}
+	a.Author = *author
 	return writeArticle(c, http.StatusCreated, a)
 }
 
@@ -138,9 +145,13 @@ func (h *ArticleHandler) Delete(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-// find đọc bài theo :slug và đổi ErrNotFound thành 404.
 func (h *ArticleHandler) find(c *echo.Context) (*models.Article, error) {
-	a, err := h.repo.FindBySlug(c.Request().Context(), c.Param("slug"))
+	return findArticle(c, h.repo)
+}
+
+// findArticle đọc bài theo :slug và đổi ErrNotFound thành 404.
+func findArticle(c *echo.Context, repo ArticleRepository) (*models.Article, error) {
+	a, err := repo.FindBySlug(c.Request().Context(), c.Param("slug"))
 	if errors.Is(err, repository.ErrNotFound) {
 		return nil, errNotFound()
 	}

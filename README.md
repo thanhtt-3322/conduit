@@ -36,6 +36,30 @@ migrations/         SQL của golang-migrate (users, tags)
 | Field trong DTO | có `id` | chỉ `title`, `description`, `body` |
 | `PUT /api/articles/a` với `slug:"b"` | bài **b** bị sửa | chỉ bài **a** bị sửa |
 
+## Thử nhanh (bài 3)
+
+```sh
+go run ./cmd/seed     # user jake, jane (mật khẩu password123), 3 bài, tag, comment
+go run ./cmd/api
+curl -s localhost:8080/api/articles/seed-2          # author jane, tagList ["go","gorm","docker"]
+curl -s localhost:8080/api/profiles/jake            # {"profile":{"username":"jake",...,"following":false}}
+curl -s -X POST localhost:8080/api/articles/seed-1/comments \
+  -H 'Content-Type: application/json' -H 'X-Debug-User: jane' \
+  -d '{"comment":{"body":"Hi"}}'                     # 201 {"comment":{...}}
+```
+
+`X-Debug-User` chỉ dùng tạm cho tới khi có JWT (bài 4).
+
+## N+1: GET /api/articles với 20 bài (bài 3)
+
+Đếm câu SQL bằng `DB_LOG_SQL=true`; thời gian là trung vị 200 request khi tắt log SQL.
+
+| Cách nạp tác giả (tag luôn `Preload`, tốn 2 câu) | Tổng SQL | SELECT users | Trung vị |
+|---|---|---|---|
+| Vòng lặp, mỗi bài một câu (N+1) | 23 | 20 | 10.45 ms |
+| `Preload("Author")` | 4 | 1 | 3.96 ms |
+| `Joins("Author")` (đang dùng) | 3 | 0 | 3.47 ms |
+
 ## Kiểm tra trước khi commit
 
 ```sh

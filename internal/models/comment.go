@@ -10,4 +10,6 @@ type Comment struct {
 	AuthorID  uint   `gorm:"index;not null"`
 	CreatedAt time.Time
 	UpdatedAt time.Time
+
+	Author User
 }

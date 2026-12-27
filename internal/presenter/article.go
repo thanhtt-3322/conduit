@@ -17,18 +17,27 @@ type Article struct {
 	TagList     []string `json:"tagList"`
 	CreatedAt   string   `json:"createdAt"`
 	UpdatedAt   string   `json:"updatedAt"`
+	// Favorited và FavoritesCount chờ bài 6.
+	Favorited      bool    `json:"favorited"`
+	FavoritesCount int64   `json:"favoritesCount"`
+	Author         Profile `json:"author"`
 }
 
-// NewArticle đổi một model thành DTO.
+// NewArticle đổi một model thành DTO. Author và Tags phải được nạp trước.
 func NewArticle(a models.Article) Article {
+	tags := make([]string, 0, len(a.Tags))
+	for _, t := range a.Tags {
+		tags = append(tags, t.Name)
+	}
 	return Article{
 		Slug:        a.Slug,
 		Title:       a.Title,
 		Description: a.Description,
 		Body:        a.Body,
-		TagList:     []string{}, // quan hệ Article–Tag được thêm ở bài 3
+		TagList:     tags,
 		CreatedAt:   formatTime(a.CreatedAt),
 		UpdatedAt:   formatTime(a.UpdatedAt),
+		Author:      NewProfile(a.Author, false),
 	}
 }
 
