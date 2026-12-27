@@ -8,6 +8,7 @@ import (
 	"github.com/gosimple/slug"
 	"github.com/labstack/echo/v5"
 
+	"github.com/thanhtt-3322/conduit/internal/middleware"
 	"github.com/thanhtt-3322/conduit/internal/models"
 	"github.com/thanhtt-3322/conduit/internal/presenter"
 	"github.com/thanhtt-3322/conduit/internal/repository"
@@ -16,7 +17,9 @@ import (
 // ArticleRepository là những gì handler cần; khai báo ở phía dùng
 // để test có thể thay bằng bản giả.
 type ArticleRepository interface {
-	List(ctx context.Context) ([]models.Article, int64, error)
+	List(ctx context.Context, f repository.ArticleFilter) ([]models.Article, int64, error)
+	Feed(ctx context.Context, userID uint, limit, offset int) ([]models.Article, int64, error)
+	ListAfter(ctx context.Context, f repository.ArticleFilter, after *repository.Cursor) ([]models.Article, *repository.Cursor, error)
 	FindBySlug(ctx context.Context, slug string) (*models.Article, error)
 	CreateWithTags(ctx context.Context, a *models.Article, tags []string) error
 	Update(ctx context.Context, a *models.Article) error
@@ -54,13 +57,69 @@ type updateArticleRequest struct {
 	} `json:"article"`
 }
 
+// listQuery là các query param của danh sách và feed.
+type listQuery struct {
+	Tag    string `query:"tag"`
+	Author string `query:"author"`
+	Limit  int    `query:"limit"`
+	Offset int    `query:"offset"`
+}
+
+const (
+	defaultLimit = 20
+	maxLimit     = 100 // chặn client kéo cả bảng
+)
+
+func (q *listQuery) normalize() {
+	if q.Limit <= 0 {
+		q.Limit = defaultLimit
+	}
+	q.Limit = min(q.Limit, maxLimit)
+	q.Offset = max(q.Offset, 0)
+}
+
+func bindListQuery(c *echo.Context) (listQuery, error) {
+	var q listQuery
+	if err := echo.BindQueryParams(c, &q); err != nil {
+		return q, err
+	}
+	q.normalize()
+	return q, nil
+}
+
 // List trả GET /api/articles.
 func (h *ArticleHandler) List(c *echo.Context) error {
 	logViewer(c)
-	articles, total, err := h.repo.List(c.Request().Context())
+	q, err := bindListQuery(c)
 	if err != nil {
 		return err
 	}
+	filter := repository.ArticleFilter{Tag: q.Tag, Author: q.Author, Limit: q.Limit, Offset: q.Offset}
+	// Phần mở rộng ngoài đặc tả: có ?cursor (kể cả rỗng) là phân trang theo khóa.
+	if c.QueryParams().Has("cursor") {
+		return h.listByCursor(c, filter)
+	}
+	articles, total, err := h.repo.List(c.Request().Context(), filter)
+	if err != nil {
+		return err
+	}
+	return writeArticles(c, articles, total)
+}
+
+// Feed trả GET /api/articles/feed.
+func (h *ArticleHandler) Feed(c *echo.Context) error {
+	q, err := bindListQuery(c)
+	if err != nil {
+		return err
+	}
+	articles, total, err := h.repo.Feed(c.Request().Context(), middleware.UserID(c), q.Limit, q.Offset)
+	if err != nil {
+		return err
+	}
+	return writeArticles(c, articles, total)
+}
+
+func writeArticles(c *echo.Context, articles []models.Article, total int64) error {
 	return c.JSON(http.StatusOK, map[string]any{
 		"articles":      presenter.NewArticles(articles),
 		"articlesCount": total,
@@ -114,7 +173,7 @@ func (h *ArticleHandler) Update(c *echo.Context) error {
 	if err := c.Validate(&req); err != nil {
 		return err
 	}
-	a, err := h.find(c)
+	a, err := middleware.Article(c)
 	if err != nil {
 		return err
 	}
@@ -137,7 +196,7 @@ func (h *ArticleHandler) Update(c *echo.Context) error {
 
 // Delete trả DELETE /api/articles/:slug.
 func (h *ArticleHandler) Delete(c *echo.Context) error {
-	a, err := h.find(c)
+	a, err := middleware.Article(c)
 	if err != nil {
 		return err
 	}

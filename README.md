@@ -18,13 +18,13 @@ Cổng mặc định là 8080, đổi bằng biến `PORT`.
 
 ```
 cmd/api/            khởi động: config, DB, router, graceful shutdown
-cmd/seed/           sinh dữ liệu mẫu
+cmd/seed/           sinh dữ liệu mẫu (3 user, 50 bài, jake follow jane)
 internal/config/    đọc biến môi trường
 internal/models/    struct GORM
 internal/repository/ truy vấn DB, không biết gì về HTTP
 internal/presenter/ DTO và mapper theo format RealWorld
 internal/handlers/  nhận request, trả JSON
-internal/middleware/ JWT bắt buộc / tùy chọn
+internal/middleware/ JWT bắt buộc / tùy chọn, chủ sở hữu bài viết
 internal/service/   bcrypt, ký JWT
 internal/router/    middleware và route
 migrations/         SQL của golang-migrate (users, tags)
@@ -61,6 +61,22 @@ curl -s localhost:8080/api/user                     # 401 {"errors":{"token":["i
 | Vòng lặp, mỗi bài một câu (N+1) | 23 | 20 | 11.79 ms |
 | `Preload("Author")` | 4 | 1 | 4.08 ms |
 | `Joins("Author")` (đang dùng) | 3 | 0 | 3.49 ms |
+
+## Lọc, phân trang, feed (bài 5)
+
+`GET /api/articles?tag=&author=&limit=&offset=` (limit mặc định 20, tối đa 100) và
+`GET /api/articles/feed` (cần token). Trên 50 bài seed: `?limit=20&offset=40` trả 10 bài,
+`articlesCount: 50`; feed của jake có 17 bài, toàn của jane.
+
+Mở rộng ngoài đặc tả: `?cursor=` (trang đầu) hoặc `?cursor=<nextCursor>` phân trang theo khóa.
+`EXPLAIN ANALYZE` trên 200.050 bài, lấy trang ở vị trí 150.000:
+
+| | OFFSET | Keyset |
+|---|---|---|
+| Không index `(created_at, id)` | 71.8 ms | 19.7 ms |
+| Có index | 36.0 ms | 0.09 ms |
+
+Login giới hạn 5 lần/phút mỗi IP (`LOGIN_RATE_PER_MINUTE`, 0 để tắt); lần thứ 6 trả 429.
 
 ## Kiểm tra trước khi commit
 

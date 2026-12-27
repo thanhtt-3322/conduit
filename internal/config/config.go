@@ -16,6 +16,8 @@ type Config struct {
 	DatabaseURL string
 	CORSOrigins []string
 	JWTSecret   []byte
+	// LoginRatePerMinute: số lần login mỗi IP mỗi phút; 0 để tắt.
+	LoginRatePerMinute int
 
 	DB Pool
 	// DBLogSQL in mọi câu SQL; chỉ bật khi phát triển.
@@ -47,6 +49,9 @@ func Load() (Config, error) {
 	}
 
 	var err error
+	if cfg.LoginRatePerMinute, err = getInt("LOGIN_RATE_PER_MINUTE", 5); err != nil {
+		return Config{}, err
+	}
 	if cfg.DB.MaxOpenConns, err = getInt("DB_MAX_OPEN_CONNS", 25); err != nil {
 		return Config{}, err
 	}

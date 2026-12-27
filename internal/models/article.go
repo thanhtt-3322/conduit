@@ -5,13 +5,13 @@ import "time"
 // Article không nhúng gorm.Model vì không cần soft delete: bài đã "xóa mềm"
 // sẽ vẫn chiếm unique index của slug.
 type Article struct {
-	ID          uint   `gorm:"primaryKey"`
-	Slug        string `gorm:"uniqueIndex;not null"`
-	Title       string `gorm:"not null"`
-	Description string `gorm:"not null"`
-	Body        string `gorm:"not null"`
-	AuthorID    uint   `gorm:"index;not null"`
-	CreatedAt   time.Time
+	ID          uint      `gorm:"primaryKey;index:idx_articles_created_id,sort:desc,priority:2"`
+	Slug        string    `gorm:"uniqueIndex;not null"`
+	Title       string    `gorm:"not null"`
+	Description string    `gorm:"not null"`
+	Body        string    `gorm:"not null"`
+	AuthorID    uint      `gorm:"index;not null"`
+	CreatedAt   time.Time `gorm:"index:idx_articles_created_id,sort:desc,priority:1"` // cho keyset pagination
 	UpdatedAt   time.Time
 
 	Author User // Belongs To

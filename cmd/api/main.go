@@ -65,6 +65,8 @@ func run() error {
 		Users:       repository.NewUserRepository(db),
 		JWTSecret:   cfg.JWTSecret,
 		Tokens:      service.NewTokenIssuer(cfg.JWTSecret, tokenTTL),
+
+		LoginRatePerMinute: cfg.LoginRatePerMinute,
 	})
 	for _, r := range e.Router().Routes() {
 		e.Logger.Info("route", "method", r.Method, "path", r.Path)

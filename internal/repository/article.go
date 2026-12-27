@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -23,17 +24,70 @@ func NewArticleRepository(db *gorm.DB) *ArticleRepository {
 func (r *ArticleRepository) withRelations(ctx context.Context) *gorm.DB {
 	return r.db.WithContext(ctx).
 		Joins("Author"). // belongs-to: gộp vào cùng câu SELECT
-		Preload("Tags", func(tx *gorm.DB) *gorm.DB { return tx.Order("tags.id") })
+		Preload("Tags", orderTags)
 }
 
-// List trả mọi bài, mới nhất trước, kèm tổng số bài.
-func (r *ArticleRepository) List(ctx context.Context) ([]models.Article, int64, error) {
-	var articles []models.Article
-	// id làm tiêu chí phụ để thứ tự ổn định khi hai bài trùng created_at.
-	if err := r.withRelations(ctx).Order("articles.created_at DESC, articles.id DESC").Find(&articles).Error; err != nil {
-		return nil, 0, mapError("list articles", err)
+// orderTags giữ tagList theo thứ tự tag được tạo.
+func orderTags(tx *gorm.DB) *gorm.DB { return tx.Order("tags.id") }
+
+// ArticleFilter là bộ lọc và trang của danh sách bài viết; field rỗng là không lọc.
+type ArticleFilter struct {
+	Tag    string
+	Author string
+	Limit  int
+	Offset int
+}
+
+// List trả một trang bài khớp bộ lọc, mới nhất trước, và TỔNG số bài khớp.
+func (r *ArticleRepository) List(ctx context.Context, f ArticleFilter) ([]models.Article, int64, error) {
+	return r.page(ctx, f.Limit, f.Offset, ByTag(f.Tag), ByAuthor(f.Author))
+}
+
+// Feed trả bài của những người mà userID đang follow.
+func (r *ArticleRepository) Feed(ctx context.Context, userID uint, limit, offset int) ([]models.Article, int64, error) {
+	return r.page(ctx, limit, offset, FollowedBy(userID))
+}
+
+// page chạy COUNT rồi SELECT trên cùng bộ lọc; chỉ SELECT mới phân trang.
+func (r *ArticleRepository) page(ctx context.Context, limit, offset int, filters ...scope) ([]models.Article, int64, error) {
+	base := r.db.WithContext(ctx).Model(&models.Article{}).Scopes(filters...)
+
+	var total int64
+	if err := base.Session(&gorm.Session{}).Count(&total).Error; err != nil {
+		return nil, 0, mapError("count articles", err)
 	}
-	return articles, int64(len(articles)), nil
+	var articles []models.Article
+	err := base.Scopes(newestFirst, Paginate(limit, offset)).
+		Joins("Author").Preload("Tags", orderTags).
+		Find(&articles).Error
+	return articles, total, mapError("list articles", err)
+}
+
+// Cursor là vị trí của bài cuối trang trước.
+type Cursor struct {
+	CreatedAt time.Time
+	ID        uint
+}
+
+// ListAfter phân trang theo khóa: không OFFSET, không COUNT. after = nil là
+// trang đầu; next = nil là đã hết.
+func (r *ArticleRepository) ListAfter(ctx context.Context, f ArticleFilter, after *Cursor) (articles []models.Article, next *Cursor, err error) {
+	q := r.db.WithContext(ctx).Model(&models.Article{}).
+		Scopes(ByTag(f.Tag), ByAuthor(f.Author), newestFirst)
+	if after != nil {
+		q = q.Scopes(Before(after.CreatedAt, after.ID))
+	}
+	// Lấy dư một bài để biết còn trang sau hay không.
+	err = q.Joins("Author").Preload("Tags", orderTags).Limit(f.Limit + 1).Find(&articles).Error
+	if err != nil {
+		return nil, nil, mapError("list articles after cursor", err)
+	}
+	if len(articles) > f.Limit {
+		articles = articles[:f.Limit]
+		last := articles[len(articles)-1]
+		next = &Cursor{CreatedAt: last.CreatedAt, ID: last.ID}
+	}
+	return articles, next, nil
 }
 
 // FindBySlug trả ErrNotFound khi slug không tồn tại.

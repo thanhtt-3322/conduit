@@ -11,4 +11,7 @@ type User struct {
 	Password string `gorm:"not null"` // lưu hash bcrypt, không bao giờ lưu plaintext
 	Bio      string
 	Image    string
+
+	// Quan hệ tự tham chiếu: bảng follows(follower_id, following_id).
+	Following []User `gorm:"many2many:follows;joinForeignKey:FollowerID;joinReferences:FollowingID;constraint:OnDelete:CASCADE"`
 }

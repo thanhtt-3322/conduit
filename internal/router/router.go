@@ -2,6 +2,8 @@
 package router
 
 import (
+	"time"
+
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
@@ -18,12 +20,15 @@ type Options struct {
 	Users       handlers.UserRepository
 	JWTSecret   []byte
 	Tokens      handlers.TokenIssuer
+	// LoginRatePerMinute giới hạn số lần login mỗi IP; 0 là không giới hạn.
+	LoginRatePerMinute int
 }
 
 // New dựng Echo đã gắn middleware và route, dùng chung cho main và test.
 func New(opts Options) *echo.Echo {
 	e := echo.New()
 	e.Validator = handlers.NewValidator()
+	e.IPExtractor = echo.ExtractIPDirect()
 	e.HTTPErrorHandler = handlers.ErrorHandler
 
 	// Pre chạy trước khi router tìm route nên mới đổi được URL.
@@ -33,7 +38,10 @@ func New(opts Options) *echo.Echo {
 	e.Use(middleware.RequestID())
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
-	e.Use(middleware.CORS(opts.CORSOrigins...))
+	// CORS panic nếu không có origin nào, nên chỉ gắn khi được cấu hình.
+	if len(opts.CORSOrigins) > 0 {
+		e.Use(middleware.CORS(opts.CORSOrigins...))
+	}
 
 	register(e, opts)
 	return e
@@ -54,18 +62,34 @@ func register(e *echo.Echo, opts Options) {
 	api.GET("/tags", tags.List)
 
 	api.POST("/users", users.Register)
-	api.POST("/users/login", users.Login)
+	api.POST("/users/login", users.Login, loginLimit(opts.LoginRatePerMinute)...)
 	api.GET("/user", users.Current, required)
 	api.PUT("/user", users.Update, required)
 
 	api.GET("/profiles/:username", profiles.Get, optional)
 
 	ag := api.Group("/articles")
+	owner := auth.RequireArticleOwner(opts.Articles)
 	ag.GET("", articles.List, optional)
+	ag.GET("/feed", articles.Feed, required)
 	ag.POST("", articles.Create, required)
 	ag.GET("/:slug", articles.Get, optional)
-	ag.PUT("/:slug", articles.Update, required)
-	ag.DELETE("/:slug", articles.Delete, required)
+	ag.PUT("/:slug", articles.Update, required, owner)
+	ag.DELETE("/:slug", articles.Delete, required, owner)
 	ag.GET("/:slug/comments", comments.List, optional)
 	ag.POST("/:slug/comments", comments.Create, required)
+}
+
+// loginLimit chống dò mật khẩu. Bộ đếm nằm trong bộ nhớ nên chỉ đúng khi chạy
+// một instance; nhiều instance cần store dùng chung (Redis).
+func loginLimit(perMinute int) []echo.MiddlewareFunc {
+	if perMinute <= 0 {
+		return nil
+	}
+	store := middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+		Rate:      float64(perMinute) / 60, // request mỗi giây
+		Burst:     perMinute,
+		ExpiresIn: 3 * time.Minute,
+	})
+	return []echo.MiddlewareFunc{middleware.RateLimiter(store)}
 }

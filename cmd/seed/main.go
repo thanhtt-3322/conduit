@@ -2,10 +2,12 @@
 package main
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"github.com/thanhtt-3322/conduit/internal/config"
 	"github.com/thanhtt-3322/conduit/internal/models"
@@ -15,6 +17,8 @@ import (
 
 // seedPassword là mật khẩu của các user mẫu, chỉ dùng trên máy phát triển.
 const seedPassword = "password123"
+
+const articleCount = 50
 
 func main() {
 	if err := run(); err != nil {
@@ -46,7 +50,7 @@ func seed(db *gorm.DB) error {
 		return err
 	}
 	users := map[string]*models.User{}
-	for _, name := range []string{"jake", "jane"} {
+	for _, name := range []string{"jake", "jane", "alex"} {
 		u := &models.User{Username: name, Email: name + "@example.com", Password: hash}
 		if err := db.Where(models.User{Username: name}).FirstOrCreate(u).Error; err != nil {
 			return err
@@ -98,6 +102,41 @@ func seed(db *gorm.DB) error {
 			}
 		}
 	}
+	if err := seedBulk(db, users, tags); err != nil {
+		return err
+	}
+	// jake follow jane để có dữ liệu cho feed.
+	follow := models.Follow{FollowerID: users["jake"].ID, FollowingID: users["jane"].ID}
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Omit(clause.Associations).Create(&follow).Error; err != nil {
+		return err
+	}
 	slog.Info("seed done")
+	return nil
+}
+
+// seedBulk thêm bài seed-4 … seed-50, chia đều cho 3 tác giả. Cứ bài thứ n lại
+// gắn tag theo chu kỳ để mỗi bộ lọc trả một số lượng khác nhau.
+func seedBulk(db *gorm.DB, users map[string]*models.User, tags map[string]models.Tag) error {
+	authors := []string{"jake", "jane", "alex"}
+	names := []string{"go", "echo", "gorm", "docker", "testing"}
+	for i := 4; i <= articleCount; i++ {
+		title := fmt.Sprintf("Seed %d", i)
+		a := models.Article{
+			Slug: fmt.Sprintf("seed-%d", i), Title: title,
+			Description: "Bài mẫu " + title, Body: "Nội dung " + title,
+			AuthorID: users[authors[i%len(authors)]].ID,
+		}
+		res := db.Where(models.Article{Slug: a.Slug}).FirstOrCreate(&a)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected == 0 {
+			continue
+		}
+		tag := tags[names[i%len(names)]]
+		if err := db.Model(&a).Omit("Tags.*").Association("Tags").Append(&tag); err != nil {
+			return err
+		}
+	}
 	return nil
 }
