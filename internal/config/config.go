@@ -16,9 +16,14 @@ type Config struct {
 	DatabaseURL string
 	CORSOrigins []string
 
-	DBMaxOpenConns    int
-	DBMaxIdleConns    int
-	DBConnMaxLifetime time.Duration
+	DB Pool
+}
+
+// Pool giới hạn số kết nối tới database.
+type Pool struct {
+	MaxOpenConns    int
+	MaxIdleConns    int
+	ConnMaxLifetime time.Duration
 }
 
 // Load báo lỗi ngay lúc khởi động nếu cấu hình thiếu hoặc sai,
@@ -34,13 +39,13 @@ func Load() (Config, error) {
 	}
 
 	var err error
-	if cfg.DBMaxOpenConns, err = getInt("DB_MAX_OPEN_CONNS", 25); err != nil {
+	if cfg.DB.MaxOpenConns, err = getInt("DB_MAX_OPEN_CONNS", 25); err != nil {
 		return Config{}, err
 	}
-	if cfg.DBMaxIdleConns, err = getInt("DB_MAX_IDLE_CONNS", 10); err != nil {
+	if cfg.DB.MaxIdleConns, err = getInt("DB_MAX_IDLE_CONNS", 10); err != nil {
 		return Config{}, err
 	}
-	if cfg.DBConnMaxLifetime, err = getDuration("DB_CONN_MAX_LIFETIME", 30*time.Minute); err != nil {
+	if cfg.DB.ConnMaxLifetime, err = getDuration("DB_CONN_MAX_LIFETIME", 30*time.Minute); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil

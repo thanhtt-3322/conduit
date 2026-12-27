@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	"github.com/golang-migrate/migrate/v4/database/pgx/v5"
@@ -13,20 +12,14 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
+	"github.com/thanhtt-3322/conduit/internal/config"
 	"github.com/thanhtt-3322/conduit/internal/models"
 	"github.com/thanhtt-3322/conduit/migrations"
 )
 
-// PoolConfig giới hạn số kết nối tới database.
-type PoolConfig struct {
-	MaxOpenConns    int
-	MaxIdleConns    int
-	ConnMaxLifetime time.Duration
-}
-
 // Open mở connection pool. Chỉ gọi một lần khi khởi động.
-func Open(dsn string, pool PoolConfig) (*gorm.DB, error) {
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+func Open(dsn string, pool config.Pool) (*gorm.DB, error) {
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{TranslateError: true})
 	if err != nil {
 		return nil, fmt.Errorf("repository: connect database: %w", err)
 	}

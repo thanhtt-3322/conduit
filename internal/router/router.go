@@ -11,11 +11,15 @@ import (
 // Options là phần cấu hình mà router cần.
 type Options struct {
 	CORSOrigins []string
+	Articles    handlers.ArticleRepository
+	Tags        handlers.TagRepository
 }
 
 // New dựng Echo đã gắn middleware và route, dùng chung cho main và test.
 func New(opts Options) *echo.Echo {
 	e := echo.New()
+	e.Validator = handlers.NewValidator()
+	e.HTTPErrorHandler = handlers.ErrorHandler
 
 	// Pre chạy trước khi router tìm route nên mới đổi được URL.
 	e.Pre(middleware.RemoveTrailingSlash())
@@ -26,16 +30,24 @@ func New(opts Options) *echo.Echo {
 	e.Use(middleware.Recover())
 	e.Use(middleware.CORS(opts.CORSOrigins...))
 
-	register(e)
+	register(e, opts)
 	return e
 }
 
-func register(e *echo.Echo) {
+func register(e *echo.Echo, opts Options) {
 	api := e.Group("/api")
 	api.GET("/ping", handlers.Ping)
-	api.GET("/tags", handlers.NotImplemented)
-	api.GET("/articles", handlers.NotImplemented)
-	api.GET("/articles/:slug", handlers.GetArticle)
+
+	tags := handlers.NewTagHandler(opts.Tags)
+	api.GET("/tags", tags.List)
+
+	articles := handlers.NewArticleHandler(opts.Articles)
+	ag := api.Group("/articles")
+	ag.GET("", articles.List)
+	ag.POST("", articles.Create)
+	ag.GET("/:slug", articles.Get)
+	ag.PUT("/:slug", articles.Update)
+	ag.DELETE("/:slug", articles.Delete)
 
 	users := api.Group("/users")
 	users.POST("", handlers.NotImplemented)

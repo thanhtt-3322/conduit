@@ -18,13 +18,23 @@ Cổng mặc định là 8080, đổi bằng biến `PORT`.
 
 ```
 cmd/api/            khởi động: config, DB, router, graceful shutdown
+cmd/seed/           sinh dữ liệu mẫu
 internal/config/    đọc biến môi trường
 internal/models/    struct GORM
 internal/repository/ truy vấn DB, không biết gì về HTTP
+internal/presenter/ DTO và mapper theo format RealWorld
 internal/handlers/  nhận request, trả JSON
 internal/router/    middleware và route
 migrations/         SQL của golang-migrate (users, tags)
 ```
+
+## Bind an toàn (bài 2)
+
+| | Trước | Sau |
+|---|---|---|
+| Định danh bài viết | DTO có `slug` (`param` + `json`), `c.Bind` cho body ghi đè path | chỉ `c.Param("slug")` |
+| Field trong DTO | có `id` | chỉ `title`, `description`, `body` |
+| `PUT /api/articles/a` với `slug:"b"` | bài **b** bị sửa | chỉ bài **a** bị sửa |
 
 ## Kiểm tra trước khi commit
 

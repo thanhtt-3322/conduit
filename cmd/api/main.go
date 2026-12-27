@@ -31,11 +31,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	db, err := repository.Open(cfg.DatabaseURL, repository.PoolConfig{
-		MaxOpenConns:    cfg.DBMaxOpenConns,
-		MaxIdleConns:    cfg.DBMaxIdleConns,
-		ConnMaxLifetime: cfg.DBConnMaxLifetime,
-	})
+	db, err := repository.Open(cfg.DatabaseURL, cfg.DB)
 	if err != nil {
 		return err
 	}
@@ -54,7 +50,11 @@ func run() error {
 		return err
 	}
 
-	e := router.New(router.Options{CORSOrigins: cfg.CORSOrigins})
+	e := router.New(router.Options{
+		CORSOrigins: cfg.CORSOrigins,
+		Articles:    repository.NewArticleRepository(db),
+		Tags:        repository.NewTagRepository(db),
+	})
 	for _, r := range e.Router().Routes() {
 		e.Logger.Info("route", "method", r.Method, "path", r.Path)
 	}
