@@ -1,0 +1,66 @@
+// Command api chạy REST API của Conduit.
+package main
+
+import (
+	"context"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/labstack/echo/v5"
+
+	"github.com/thanhtt-3322/conduit/internal/config"
+	"github.com/thanhtt-3322/conduit/internal/repository"
+	"github.com/thanhtt-3322/conduit/internal/router"
+)
+
+const gracefulTimeout = 10 * time.Second
+
+func main() {
+	if err := run(); err != nil {
+		slog.Error("server stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+// run tách khỏi main để defer chạy được trước khi os.Exit.
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	db, err := repository.Open(cfg.DatabaseURL, repository.PoolConfig{
+		MaxOpenConns:    cfg.DBMaxOpenConns,
+		MaxIdleConns:    cfg.DBMaxIdleConns,
+		ConnMaxLifetime: cfg.DBConnMaxLifetime,
+	})
+	if err != nil {
+		return err
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	// Chạy sau khi Start return, tức là khi mọi request dở dang đã xong.
+	defer func() {
+		if err := sqlDB.Close(); err != nil {
+			slog.Error("close database", "error", err)
+		}
+		slog.Info("database closed")
+	}()
+	if err := repository.Migrate(db, cfg.DatabaseURL); err != nil {
+		return err
+	}
+
+	e := router.New(router.Options{CORSOrigins: cfg.CORSOrigins})
+	for _, r := range e.Router().Routes() {
+		e.Logger.Info("route", "method", r.Method, "path", r.Path)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	sc := echo.StartConfig{Address: ":" + cfg.Port, GracefulTimeout: gracefulTimeout}
+	return sc.Start(ctx, e)
+}

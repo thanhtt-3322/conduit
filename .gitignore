@@ -1,0 +1,12 @@
+# Bí mật: chỉ commit .env.example
+.env
+.env.*
+!.env.example
+
+# Binary và file sinh ra khi build/test
+/bin/
+/api
+/seed
+*.test
+*.out
+coverage.*
