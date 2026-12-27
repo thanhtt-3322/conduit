@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
@@ -30,6 +31,16 @@ func NewValidator() *Validator {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		return name
 	})
+	// notblank: dùng cho *string. Với con trỏ, "required" chỉ kiểm tra khác nil
+	// nên chuỗi rỗng vẫn lọt qua.
+	_ = v.RegisterValidation("notblank", func(fl validator.FieldLevel) bool {
+		return strings.TrimSpace(fl.Field().String()) != ""
+	})
+	// maxbytes: "max" có sẵn đếm ký tự, còn bcrypt giới hạn theo byte.
+	_ = v.RegisterValidation("maxbytes", func(fl validator.FieldLevel) bool {
+		n, err := strconv.Atoi(fl.Param())
+		return err == nil && len(fl.Field().String()) <= n
+	})
 	return &Validator{v: v}
 }
 
@@ -49,8 +60,12 @@ func (va *Validator) Validate(i any) error {
 
 func message(fe validator.FieldError) string {
 	switch fe.Tag() {
-	case "required":
+	case "required", "notblank":
 		return "can't be blank"
+	case "min":
+		return "is too short (minimum is " + fe.Param() + " characters)"
+	case "maxbytes":
+		return "is too long (maximum is " + fe.Param() + " bytes)"
 	default:
 		return "is invalid"
 	}

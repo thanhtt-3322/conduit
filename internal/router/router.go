@@ -6,6 +6,7 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"github.com/thanhtt-3322/conduit/internal/handlers"
+	auth "github.com/thanhtt-3322/conduit/internal/middleware"
 )
 
 // Options là phần cấu hình mà router cần.
@@ -14,7 +15,9 @@ type Options struct {
 	Articles    handlers.ArticleRepository
 	Tags        handlers.TagRepository
 	Comments    handlers.CommentRepository
-	Users       handlers.UserFinder
+	Users       handlers.UserRepository
+	JWTSecret   []byte
+	Tokens      handlers.TokenIssuer
 }
 
 // New dựng Echo đã gắn middleware và route, dùng chung cho main và test.
@@ -37,28 +40,32 @@ func New(opts Options) *echo.Echo {
 }
 
 func register(e *echo.Echo, opts Options) {
-	api := e.Group("/api")
-	api.GET("/ping", handlers.Ping)
+	required := auth.RequireAuth(opts.JWTSecret)
+	optional := auth.OptionalAuth(opts.JWTSecret)
 
 	tags := handlers.NewTagHandler(opts.Tags)
+	users := handlers.NewUserHandler(opts.Users, opts.Tokens)
+	profiles := handlers.NewProfileHandler(opts.Users)
+	articles := handlers.NewArticleHandler(opts.Articles, opts.Users)
+	comments := handlers.NewCommentHandler(opts.Articles, opts.Comments, opts.Users)
+
+	api := e.Group("/api")
+	api.GET("/ping", handlers.Ping)
 	api.GET("/tags", tags.List)
 
-	articles := handlers.NewArticleHandler(opts.Articles, opts.Users)
+	api.POST("/users", users.Register)
+	api.POST("/users/login", users.Login)
+	api.GET("/user", users.Current, required)
+	api.PUT("/user", users.Update, required)
+
+	api.GET("/profiles/:username", profiles.Get, optional)
+
 	ag := api.Group("/articles")
-	ag.GET("", articles.List)
-	ag.POST("", articles.Create)
-	ag.GET("/:slug", articles.Get)
-	ag.PUT("/:slug", articles.Update)
-	ag.DELETE("/:slug", articles.Delete)
-
-	comments := handlers.NewCommentHandler(opts.Articles, opts.Comments, opts.Users)
-	ag.GET("/:slug/comments", comments.List)
-	ag.POST("/:slug/comments", comments.Create)
-
-	profiles := handlers.NewProfileHandler(opts.Users)
-	api.GET("/profiles/:username", profiles.Get)
-
-	users := api.Group("/users")
-	users.POST("", handlers.NotImplemented)
-	users.POST("/login", handlers.NotImplemented)
+	ag.GET("", articles.List, optional)
+	ag.POST("", articles.Create, required)
+	ag.GET("/:slug", articles.Get, optional)
+	ag.PUT("/:slug", articles.Update, required)
+	ag.DELETE("/:slug", articles.Delete, required)
+	ag.GET("/:slug/comments", comments.List, optional)
+	ag.POST("/:slug/comments", comments.Create, required)
 }

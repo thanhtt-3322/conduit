@@ -7,27 +7,12 @@ import (
 	"strings"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/thanhtt-3322/conduit/internal/presenter"
 )
 
-// APIError là lỗi đã biết trước, được trả cho client dạng {"errors":{field:[message]}}.
-type APIError struct {
-	Status  int
-	Field   string
-	Message string
-}
-
-func (e *APIError) Error() string { return e.Field + " " + e.Message }
-
-// StatusCode giúp echo.StatusCode và RequestLogger lấy đúng mã HTTP.
-func (e *APIError) StatusCode() int { return e.Status }
-
 func errNotFound() error {
-	return &APIError{Status: http.StatusNotFound, Field: "body", Message: "not found"}
-}
-
-// errorResponse là format lỗi chung của RealWorld.
-type errorResponse struct {
-	Errors map[string][]string `json:"errors"`
+	return &presenter.APIError{Status: http.StatusNotFound, Field: "body", Message: "not found"}
 }
 
 // ErrorHandler là nơi DUY NHẤT ghi response lỗi.
@@ -40,7 +25,7 @@ func ErrorHandler(c *echo.Context, err error) {
 		status int
 		fields map[string][]string
 		ve     *ValidationError
-		ae     *APIError
+		ae     *presenter.APIError
 		he     *echo.HTTPError
 	)
 	switch {
@@ -62,7 +47,7 @@ func ErrorHandler(c *echo.Context, err error) {
 		fields = map[string][]string{"body": {msg}}
 	}
 
-	if wErr := c.JSON(status, errorResponse{Errors: fields}); wErr != nil {
+	if wErr := c.JSON(status, presenter.ErrorResponse{Errors: fields}); wErr != nil {
 		c.Logger().Error("write error response", "error", wErr)
 	}
 }

@@ -4,11 +4,13 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/thanhtt-3322/conduit/internal/presenter"
 )
 
 // NotImplemented giữ chỗ cho endpoint chưa viết.
 func NotImplemented(c *echo.Context) error {
-	return &APIError{Status: http.StatusNotImplemented, Field: "body", Message: "not implemented"}
+	return &presenter.APIError{Status: http.StatusNotImplemented, Field: "body", Message: "not implemented"}
 }
 
 // Ping dùng để kiểm tra server còn sống.

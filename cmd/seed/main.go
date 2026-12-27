@@ -5,12 +5,12 @@ import (
 	"log/slog"
 	"os"
 
-	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
 	"github.com/thanhtt-3322/conduit/internal/config"
 	"github.com/thanhtt-3322/conduit/internal/models"
 	"github.com/thanhtt-3322/conduit/internal/repository"
+	"github.com/thanhtt-3322/conduit/internal/service"
 )
 
 // seedPassword là mật khẩu của các user mẫu, chỉ dùng trên máy phát triển.
@@ -41,13 +41,13 @@ func run() error {
 
 // seed dùng FirstOrCreate theo khóa tự nhiên nên chạy lại không nhân đôi.
 func seed(db *gorm.DB) error {
-	hash, err := bcrypt.GenerateFromPassword([]byte(seedPassword), bcrypt.DefaultCost)
+	hash, err := service.HashPassword(seedPassword)
 	if err != nil {
 		return err
 	}
 	users := map[string]*models.User{}
 	for _, name := range []string{"jake", "jane"} {
-		u := &models.User{Username: name, Email: name + "@example.com", Password: string(hash)}
+		u := &models.User{Username: name, Email: name + "@example.com", Password: hash}
 		if err := db.Where(models.User{Username: name}).FirstOrCreate(u).Error; err != nil {
 			return err
 		}

@@ -14,9 +14,13 @@ import (
 	"github.com/thanhtt-3322/conduit/internal/config"
 	"github.com/thanhtt-3322/conduit/internal/repository"
 	"github.com/thanhtt-3322/conduit/internal/router"
+	"github.com/thanhtt-3322/conduit/internal/service"
 )
 
-const gracefulTimeout = 10 * time.Second
+const (
+	gracefulTimeout = 10 * time.Second
+	tokenTTL        = 72 * time.Hour
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -29,6 +33,9 @@ func main() {
 func run() error {
 	cfg, err := config.Load()
 	if err != nil {
+		return err
+	}
+	if err := cfg.CheckSecret(); err != nil {
 		return err
 	}
 	db, err := repository.Open(cfg.DatabaseURL, cfg.DB, cfg.DBLogSQL)
@@ -56,6 +63,8 @@ func run() error {
 		Tags:        repository.NewTagRepository(db),
 		Comments:    repository.NewCommentRepository(db),
 		Users:       repository.NewUserRepository(db),
+		JWTSecret:   cfg.JWTSecret,
+		Tokens:      service.NewTokenIssuer(cfg.JWTSecret, tokenTTL),
 	})
 	for _, r := range e.Router().Routes() {
 		e.Logger.Info("route", "method", r.Method, "path", r.Path)

@@ -7,7 +7,7 @@ Bài tập học phần "Echo Framework – Xây dựng REST API với Go".
 ```sh
 docker run -d --name conduit-db -e POSTGRES_USER=conduit -e POSTGRES_PASSWORD=secret \
   -e POSTGRES_DB=conduit -p 5434:5432 postgres:16
-cp .env.example .env
+cp .env.example .env       # điền JWT_SECRET: openssl rand -base64 48
 set -a; . ./.env; set +a
 go run ./cmd/api
 ```
@@ -24,6 +24,8 @@ internal/models/    struct GORM
 internal/repository/ truy vấn DB, không biết gì về HTTP
 internal/presenter/ DTO và mapper theo format RealWorld
 internal/handlers/  nhận request, trả JSON
+internal/middleware/ JWT bắt buộc / tùy chọn
+internal/service/   bcrypt, ký JWT
 internal/router/    middleware và route
 migrations/         SQL của golang-migrate (users, tags)
 ```
@@ -36,19 +38,19 @@ migrations/         SQL của golang-migrate (users, tags)
 | Field trong DTO | có `id` | chỉ `title`, `description`, `body` |
 | `PUT /api/articles/a` với `slug:"b"` | bài **b** bị sửa | chỉ bài **a** bị sửa |
 
-## Thử nhanh (bài 3)
+## Thử nhanh
 
 ```sh
 go run ./cmd/seed     # user jake, jane (mật khẩu password123), 3 bài, tag, comment
 go run ./cmd/api
 curl -s localhost:8080/api/articles/seed-2          # author jane, tagList ["go","gorm","docker"]
-curl -s localhost:8080/api/profiles/jake            # {"profile":{"username":"jake",...,"following":false}}
-curl -s -X POST localhost:8080/api/articles/seed-1/comments \
-  -H 'Content-Type: application/json' -H 'X-Debug-User: jane' \
-  -d '{"comment":{"body":"Hi"}}'                     # 201 {"comment":{...}}
-```
 
-`X-Debug-User` chỉ dùng tạm cho tới khi có JWT (bài 4).
+TOKEN=$(curl -s -X POST localhost:8080/api/users/login -H 'Content-Type: application/json' \
+  -d '{"user":{"email":"jane@example.com","password":"password123"}}' | jq -r .user.token)
+curl -s localhost:8080/api/user -H "Authorization: Token $TOKEN"
+# {"user":{"email":"jane@example.com","token":"...","username":"jane","bio":null,"image":null}}
+curl -s localhost:8080/api/user                     # 401 {"errors":{"token":["is missing"]}}
+```
 
 ## N+1: GET /api/articles với 20 bài (bài 3)
 
@@ -56,9 +58,9 @@ curl -s -X POST localhost:8080/api/articles/seed-1/comments \
 
 | Cách nạp tác giả (tag luôn `Preload`, tốn 2 câu) | Tổng SQL | SELECT users | Trung vị |
 |---|---|---|---|
-| Vòng lặp, mỗi bài một câu (N+1) | 23 | 20 | 10.45 ms |
-| `Preload("Author")` | 4 | 1 | 3.96 ms |
-| `Joins("Author")` (đang dùng) | 3 | 0 | 3.47 ms |
+| Vòng lặp, mỗi bài một câu (N+1) | 23 | 20 | 11.79 ms |
+| `Preload("Author")` | 4 | 1 | 4.08 ms |
+| `Joins("Author")` (đang dùng) | 3 | 0 | 3.49 ms |
 
 ## Kiểm tra trước khi commit
 

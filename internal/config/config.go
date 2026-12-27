@@ -15,6 +15,7 @@ type Config struct {
 	Port        string
 	DatabaseURL string
 	CORSOrigins []string
+	JWTSecret   []byte
 
 	DB Pool
 	// DBLogSQL in mọi câu SQL; chỉ bật khi phát triển.
@@ -28,6 +29,9 @@ type Pool struct {
 	ConnMaxLifetime time.Duration
 }
 
+// minSecretBytes: HS256 dùng khóa 256 bit, ngắn hơn dễ bị dò.
+const minSecretBytes = 32
+
 // Load báo lỗi ngay lúc khởi động nếu cấu hình thiếu hoặc sai,
 // thay vì để request đầu tiên mới phát hiện.
 func Load() (Config, error) {
@@ -35,6 +39,7 @@ func Load() (Config, error) {
 		Port:        getenv("PORT", "8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		DBLogSQL:    os.Getenv("DB_LOG_SQL") == "true",
+		JWTSecret:   []byte(os.Getenv("JWT_SECRET")),
 		CORSOrigins: strings.Split(getenv("CORS_ORIGINS", "http://localhost:3000"), ","),
 	}
 	if cfg.DatabaseURL == "" {
@@ -52,6 +57,16 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// CheckSecret được server gọi trước khi ký token. Tách khỏi Load vì các lệnh
+// khác (seed) không cần secret.
+func (c Config) CheckSecret() error {
+	if len(c.JWTSecret) < minSecretBytes {
+		return fmt.Errorf("config: JWT_SECRET must be at least %d bytes, got %d (generate one with: openssl rand -base64 48)",
+			minSecretBytes, len(c.JWTSecret))
+	}
+	return nil
 }
 
 func getenv(key, fallback string) string {

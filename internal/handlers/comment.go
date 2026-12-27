@@ -49,7 +49,7 @@ func (h *CommentHandler) List(c *echo.Context) error {
 
 // Create trả POST comment.
 func (h *CommentHandler) Create(c *echo.Context) error {
-	user, err := debugUser(c, h.users)
+	user, err := currentUser(c, h.users)
 	if err != nil {
 		return err
 	}

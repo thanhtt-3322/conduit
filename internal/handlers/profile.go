@@ -22,6 +22,7 @@ func NewProfileHandler(users UserFinder) *ProfileHandler {
 
 // Get trả GET /api/profiles/:username.
 func (h *ProfileHandler) Get(c *echo.Context) error {
+	logViewer(c)
 	u, err := h.users.FindByUsername(c.Request().Context(), c.Param("username"))
 	if errors.Is(err, repository.ErrNotFound) {
 		return errNotFound()

@@ -48,14 +48,15 @@ type createArticleRequest struct {
 // Cố ý không có id, slug, author: định danh chỉ lấy từ path.
 type updateArticleRequest struct {
 	Article struct {
-		Title       *string `json:"title" validate:"omitnil,required"`
-		Description *string `json:"description" validate:"omitnil,required"`
-		Body        *string `json:"body" validate:"omitnil,required"`
+		Title       *string `json:"title" validate:"omitnil,notblank"`
+		Description *string `json:"description" validate:"omitnil,notblank"`
+		Body        *string `json:"body" validate:"omitnil,notblank"`
 	} `json:"article"`
 }
 
 // List trả GET /api/articles.
 func (h *ArticleHandler) List(c *echo.Context) error {
+	logViewer(c)
 	articles, total, err := h.repo.List(c.Request().Context())
 	if err != nil {
 		return err
@@ -68,6 +69,7 @@ func (h *ArticleHandler) List(c *echo.Context) error {
 
 // Get trả GET /api/articles/:slug.
 func (h *ArticleHandler) Get(c *echo.Context) error {
+	logViewer(c)
 	a, err := h.find(c)
 	if err != nil {
 		return err
@@ -77,7 +79,7 @@ func (h *ArticleHandler) Get(c *echo.Context) error {
 
 // Create trả POST /api/articles.
 func (h *ArticleHandler) Create(c *echo.Context) error {
-	author, err := debugUser(c, h.users)
+	author, err := currentUser(c, h.users)
 	if err != nil {
 		return err
 	}
@@ -160,7 +162,7 @@ func findArticle(c *echo.Context, repo ArticleRepository) (*models.Article, erro
 
 func articleWriteError(err error) error {
 	if errors.Is(err, repository.ErrDuplicate) {
-		return &APIError{Status: http.StatusConflict, Field: "title", Message: "has already been taken"}
+		return &presenter.APIError{Status: http.StatusConflict, Field: "title", Message: "has already been taken"}
 	}
 	return err
 }
