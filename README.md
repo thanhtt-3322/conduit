@@ -2,123 +2,114 @@
 
 Bài tập học phần "Echo Framework – Xây dựng REST API với Go".
 
+Đủ 19 endpoint của đặc tả RealWorld, qua bộ test Hurl chính thức.
+
 ## Chạy
+
+Cả hệ thống bằng Docker Compose (API ở cổng 18091):
+
+```sh
+JWT_SECRET=$(openssl rand -base64 48) docker compose up -d --build --wait
+curl -s localhost:18091/api/ping      # {"message":"pong"}
+docker compose down
+```
+
+Khi phát triển:
 
 ```sh
 docker run -d --name conduit-db -e POSTGRES_USER=conduit -e POSTGRES_PASSWORD=secret \
   -e POSTGRES_DB=conduit -p 5434:5432 postgres:16
 docker run -d --name conduit-redis -p 6380:6379 redis:7
 cp .env.example .env       # điền JWT_SECRET: openssl rand -base64 48
+go run ./cmd/seed          # tùy chọn: user jake, jane, alex (mật khẩu password123); -articles=10000
 go run ./cmd/api           # tự nạp .env; biến đã export được ưu tiên
 ```
 
-Cổng mặc định là 8080, đổi bằng biến `PORT`.
+Cổng mặc định 8080, đổi bằng `PORT`. Tài liệu API: `http://localhost:8080/swagger/index.html`
+(nút Authorize nhập `Token <jwt>`). Image Docker build với `-tags noswagger` nên không có Swagger UI.
 
 ## Cấu trúc
 
 ```
-cmd/api/            khởi động: config, DB, router, graceful shutdown
-cmd/seed/           sinh dữ liệu mẫu (3 user, 50 bài, jake follow jane)
-internal/config/    đọc biến môi trường
-internal/models/    struct GORM
+cmd/api/             khởi động: config, DB, Redis, router, pprof, healthcheck
+cmd/seed/            sinh dữ liệu mẫu
+internal/config/     đọc biến môi trường (.env)
+internal/models/     struct GORM
 internal/repository/ truy vấn DB, không biết gì về HTTP
-internal/presenter/ DTO và mapper theo format RealWorld
-internal/handlers/  nhận request, trả JSON
+internal/presenter/  DTO và mapper theo format RealWorld
+internal/handlers/   nhận request, trả JSON
 internal/middleware/ JWT bắt buộc / tùy chọn, chủ sở hữu bài viết
-internal/service/   bcrypt, ký JWT, cache tag (Redis)
-internal/router/    middleware và route
-migrations/         SQL của golang-migrate (users, tags)
+internal/service/    bcrypt, JWT, cache tag (Redis)
+internal/router/     middleware, route, Swagger
+migrations/          SQL của golang-migrate (users, tags); bảng còn lại do AutoMigrate
+docs/                Swagger do swag sinh
 ```
 
-## Bind an toàn (bài 2)
+## Ngoài đặc tả
 
-| | Trước | Sau |
-|---|---|---|
-| Định danh bài viết | DTO có `slug` (`param` + `json`), `c.Bind` cho body ghi đè path | chỉ `c.Param("slug")` |
-| Field trong DTO | có `id` | chỉ `title`, `description`, `body` |
-| `PUT /api/articles/a` với `slug:"b"` | bài **b** bị sửa | chỉ bài **a** bị sửa |
+- `?cursor=` (trang đầu) / `?cursor=<nextCursor>`: phân trang theo khóa.
+- Login giới hạn 5 lần/phút mỗi IP (`LOGIN_RATE_PER_MINUTE`, 0 để tắt).
+- `GET /api/tags` cache Redis 10 phút, xóa khi tạo/sửa bài; Redis tắt vẫn trả 200.
+- `PPROF_ADDR=localhost:6060`: pprof trên cổng nội bộ.
 
-## Thử nhanh
+## Kiểm tra
 
 ```sh
-go run ./cmd/seed     # user jake, jane (mật khẩu password123), 3 bài, tag, comment
-go run ./cmd/api
-curl -s localhost:8080/api/articles/seed-2          # author jane, tagList ["go","gorm","docker"]
-
-TOKEN=$(curl -s -X POST localhost:8080/api/users/login -H 'Content-Type: application/json' \
-  -d '{"user":{"email":"jane@example.com","password":"password123"}}' | jq -r .user.token)
-curl -s localhost:8080/api/user -H "Authorization: Token $TOKEN"
-# {"user":{"email":"jane@example.com","token":"...","username":"jane","bio":null,"image":null}}
-curl -s localhost:8080/api/user                     # 401 {"errors":{"token":["is missing"]}}
+gofmt -l .                 # không in gì
+go vet ./...
+go test ./...              # ok; TestIntegration... cần Docker, không có thì SKIP
+go test ./... -race        # cần gcc; không có gcc dùng go-race (nhóm integration bị SKIP)
+swag init -g cmd/api/main.go -o docs     # sau khi đổi annotation hoặc DTO
 ```
+
+Bộ test chính thức ([gothinkster/realworld](https://github.com/gothinkster/realworld), cần
+[hurl](https://hurl.dev)); server phải chạy với `LOGIN_RATE_PER_MINUTE=0`:
+
+```sh
+HOST=http://localhost:18091 ./specs/api/run-api-tests-hurl.sh   # trong repo realworld
+# Executed files: 13  Executed requests: 157  Succeeded files: 13 (100.0%)
+```
+
+## Chống ghi đè khi bind (bài 2)
+
+`PUT /api/articles/a` với body có `slug` và `id` của bài khác. "Trước" là bản lỗi viết tạm để so sánh.
+
+| | Trước: DTO có `slug` (`param` + `json`) và `id`, dùng `c.Bind` | Sau (code hiện tại) |
+|---|---|---|
+| Body có `"slug":"b"` | path bị ghi đè, bài **b** bị sửa | chỉ bài **a** được sửa |
+| Body có `"id":999` | sinh thêm một bản ghi id 999 | bị bỏ qua |
+| Cách làm | | DTO chỉ có field được phép sửa, định danh lấy từ path, đọc bằng `echo.BindBody` |
 
 ## N+1: GET /api/articles với 20 bài (bài 3)
 
-Đếm câu SQL bằng `DB_LOG_SQL=true`; thời gian là trung vị 200 request khi tắt log SQL.
+Đo ở bài 3, khách chưa đăng nhập. Đếm câu SQL bằng `DB_LOG_SQL=true`; thời gian phản hồi là trung
+vị 200 request khi tắt log SQL. Tag luôn nạp bằng `Preload` (2 câu) ở cả ba cách.
 
-| Cách nạp tác giả (tag luôn `Preload`, tốn 2 câu) | Tổng SQL | SELECT users | Trung vị |
+| Cách nạp tác giả | Số câu SQL | Trong đó SELECT users | Thời gian phản hồi |
 |---|---|---|---|
-| Vòng lặp, mỗi bài một câu (N+1) | 23 | 20 | 11.79 ms |
+| Trước khi sửa: mỗi bài một câu (N+1) | 23 | 20 | 11.79 ms |
 | `Preload("Author")` | 4 | 1 | 4.08 ms |
 | `Joins("Author")` (đang dùng) | 3 | 0 | 3.49 ms |
 
-## Lọc, phân trang, feed (bài 5)
+## Số đo khác
 
-`GET /api/articles?tag=&author=&limit=&offset=` (limit mặc định 20, tối đa 100) và
-`GET /api/articles/feed` (cần token). Trên 50 bài seed: `?limit=20&offset=40` trả 10 bài,
-`articlesCount: 50`; feed của jake có 17 bài, toàn của jane.
-
-Mở rộng ngoài đặc tả: `?cursor=` (trang đầu) hoặc `?cursor=<nextCursor>` phân trang theo khóa.
-`EXPLAIN ANALYZE` trên 200.050 bài, lấy trang ở vị trí 150.000:
-
-| | OFFSET | Keyset |
+| | Trước | Sau |
 |---|---|---|
-| Không index `(created_at, id)` | 85.7 ms | 22.9 ms |
-| Có index | 29.8 ms | 0.08 ms |
+| Số câu SQL, `GET /articles` 5 → 50 bài (đã đăng nhập) | | 5, không đổi |
+| `comments WHERE article_id` (100k dòng), thêm index | 6.0 ms | 0.09 ms |
+| `favorites WHERE article_id` (40k dòng), thêm index | 3.0 ms | 0.04 ms |
+| Keyset so với OFFSET, vị trí 150.000 (bài 5) | 29.8 ms | 0.08 ms |
 
-Login giới hạn 5 lần/phút mỗi IP (`LOGIN_RATE_PER_MINUTE`, 0 để tắt); lần thứ 6 trả 429.
+Tải `GET /api/articles` (10.000 bài, `hey` 30 giây, 50 kết nối), trước và sau khi thay
+`Preload("Tags")` (khoảng 26% CPU theo pprof) bằng một câu JOIN. Hai đợt đo, mỗi đợt chạy xen
+kẽ hai lần, trên máy còn việc khác đang chạy:
 
-## Favorite, follow, xóa comment (bài 6)
+| | req/s | p50 | p99 |
+|---|---|---|---|
+| Đợt 1, trước | 2.637 – 2.754 | 17.4 – 18.1 ms | 34.4 – 36.0 ms |
+| Đợt 1, sau | 3.184 – 3.345 | 14.3 – 15.0 ms | 29.3 – 30.5 ms |
+| Đợt 2, trước | 2.439 – 2.623 | 18.1 – 18.8 ms | 38.9 – 50.4 ms |
+| Đợt 2, sau | 2.810 – 2.995 | 15.5 – 16.2 ms | 40.2 – 49.7 ms |
 
-```sh
-curl -s -X POST localhost:8080/api/articles/seed-2/favorite -H "Authorization: Token $TOKEN"
-# "favorited":true,"favoritesCount":1 — gọi lại nhiều lần vẫn vậy
-curl -s -X POST localhost:8080/api/profiles/jake/follow -H "Authorization: Token $TOKEN"
-# {"profile":{"username":"jake",...,"following":true}}
-```
-
-- `GET /api/articles?favorited=<username>` lọc bài người đó đã thích.
-- Một trang 20 bài cho người đã đăng nhập: 64 câu SELECT khi tính từng bài, còn 6 câu khi gom nhóm.
-- `articles.favorites_count` cập nhật trong transaction; 50 user thích song song cho đúng 50.
-
-## Cache tag (bài 7)
-
-`GET /api/tags` đọc theo cache-aside: key `conduit:tags` trong Redis, TTL 10 phút, bị xóa khi
-tạo hoặc sửa bài. Redis tắt thì API vẫn trả 200 (đọc DB, log `WARN`). `singleflight` gộp các
-lần cache trống đồng thời: 100 goroutine gọi `List` chỉ truy vấn DB 1 lần.
-`go run ./cmd/seed` ghi thẳng vào DB nên không xóa cache.
-
-## Test
-
-| Nhóm | Lệnh | Cần |
-|---|---|---|
-| Unit (handler, router, service, config) | `go test ./...` | không cần DB, Redis |
-| Integration (`TestIntegration...`, repository) | `go test ./internal/repository -v` | Docker (testcontainers); không có thì SKIP |
-
-`go-race` không có gcc sẽ chạy trong container không có Docker socket, nên nhóm integration bị
-SKIP. Muốn chạy nhóm đó kèm `-race` thì máy phải cài gcc.
-
-Coverage package `handlers`: 87.5%.
-
-```sh
-go test ./... -coverprofile=cover.out && go tool cover -html=cover.out -o cover.html
-```
-
-## Kiểm tra trước khi commit
-
-```sh
-gofmt -l .
-go vet ./...
-go test ./...
-go-race test -race ./...   # go-race: dùng gcc trên máy, không có thì chạy trong image golang
-```
+Throughput tăng và p50 giảm ở cả hai đợt (khoảng 14–21%). p99 chỉ giảm ở đợt 1, đợt 2 gần như
+không đổi, nên chưa kết luận được về p99.

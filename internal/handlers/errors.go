@@ -11,10 +11,6 @@ import (
 	"github.com/thanhtt-3322/conduit/internal/presenter"
 )
 
-func errNotFound() error {
-	return &presenter.APIError{Status: http.StatusNotFound, Field: "body", Message: "not found"}
-}
-
 // ErrorHandler là nơi DUY NHẤT ghi response lỗi.
 func ErrorHandler(c *echo.Context, err error) {
 	if r, uErr := echo.UnwrapResponse(c.Response()); uErr == nil && r.Committed {

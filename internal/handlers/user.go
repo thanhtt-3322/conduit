@@ -54,11 +54,11 @@ type loginRequest struct {
 
 type updateUserRequest struct {
 	User struct {
-		Email    optionalString `json:"email"`
-		Username optionalString `json:"username"`
-		Password optionalString `json:"password"`
-		Bio      optionalString `json:"bio"`
-		Image    optionalString `json:"image"`
+		Email    optionalString `json:"email" swaggertype:"string"`
+		Username optionalString `json:"username" swaggertype:"string"`
+		Password optionalString `json:"password" swaggertype:"string"`
+		Bio      optionalString `json:"bio" swaggertype:"string"`
+		Image    optionalString `json:"image" swaggertype:"string"`
 	} `json:"user"`
 }
 
@@ -69,7 +69,16 @@ type userChanges struct {
 	Password *string `json:"password" validate:"omitnil,notblank,min=8,maxbytes=72"`
 }
 
-// Register trả POST /api/users.
+// Register godoc
+//
+//	@Summary	Đăng ký
+//	@Tags		users
+//	@Produce	json
+//	@Param		request body registerRequest true "Body"
+//	@Success	201	{object}	presenter.UserResponse
+//	@Failure	409	{object}	presenter.ErrorResponse
+//	@Failure	422	{object}	presenter.ErrorResponse
+//	@Router		/users [post]
 func (h *UserHandler) Register(c *echo.Context) error {
 	var req registerRequest
 	if err := bindAndValidate(c, &req); err != nil {
@@ -86,7 +95,17 @@ func (h *UserHandler) Register(c *echo.Context) error {
 	return h.write(c, http.StatusCreated, u)
 }
 
-// Login trả POST /api/users/login.
+// Login godoc
+//
+//	@Summary	Đăng nhập
+//	@Tags		users
+//	@Produce	json
+//	@Param		request body loginRequest true "Body"
+//	@Success	200	{object}	presenter.UserResponse
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Failure	422	{object}	presenter.ErrorResponse
+//	@Failure	429	{object}	presenter.ErrorResponse
+//	@Router		/users/login [post]
 func (h *UserHandler) Login(c *echo.Context) error {
 	var req loginRequest
 	if err := bindAndValidate(c, &req); err != nil {
@@ -109,7 +128,15 @@ func (h *UserHandler) Login(c *echo.Context) error {
 	return h.write(c, http.StatusOK, u)
 }
 
-// Current trả GET /api/user.
+// Current godoc
+//
+//	@Summary	Người dùng hiện tại
+//	@Tags		users
+//	@Produce	json
+//	@Security	Token
+//	@Success	200	{object}	presenter.UserResponse
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Router		/user [get]
 func (h *UserHandler) Current(c *echo.Context) error {
 	u, err := currentUser(c, h.users)
 	if err != nil {
@@ -118,7 +145,18 @@ func (h *UserHandler) Current(c *echo.Context) error {
 	return h.write(c, http.StatusOK, u)
 }
 
-// Update trả PUT /api/user.
+// Update godoc
+//
+//	@Summary	Cập nhật người dùng
+//	@Tags		users
+//	@Produce	json
+//	@Param		request body updateUserRequest true "Body"
+//	@Security	Token
+//	@Success	200	{object}	presenter.UserResponse
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Failure	409	{object}	presenter.ErrorResponse
+//	@Failure	422	{object}	presenter.ErrorResponse
+//	@Router		/user [put]
 func (h *UserHandler) Update(c *echo.Context) error {
 	var req updateUserRequest
 	if err := echo.BindBody(c, &req); err != nil {
@@ -166,7 +204,7 @@ func (h *UserHandler) write(c *echo.Context, status int, u *models.User) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(status, map[string]any{"user": presenter.NewUser(*u, token)})
+	return c.JSON(status, presenter.UserResponse{User: presenter.NewUser(*u, token)})
 }
 
 // writeError đổi lỗi trùng khóa thành 409 kèm đúng tên field. Unique index

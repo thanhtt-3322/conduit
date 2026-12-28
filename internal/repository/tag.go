@@ -54,3 +54,11 @@ func findOrCreateTags(tx *gorm.DB, names []string) ([]models.Tag, error) {
 	}
 	return tags, nil
 }
+
+func tagNames(tags []models.Tag) []string {
+	names := make([]string, len(tags))
+	for i, t := range tags {
+		names[i] = t.Name
+	}
+	return names
+}

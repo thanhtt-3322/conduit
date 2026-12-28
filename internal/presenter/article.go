@@ -8,18 +8,32 @@ import (
 	"github.com/thanhtt-3322/conduit/internal/models"
 )
 
-// Article là một bài viết trong response.
-type Article struct {
+// ArticleSummary là bài viết trong danh sách: theo đặc tả không có body.
+type ArticleSummary struct {
 	Slug           string   `json:"slug"`
 	Title          string   `json:"title"`
 	Description    string   `json:"description"`
-	Body           string   `json:"body"`
 	TagList        []string `json:"tagList"`
-	CreatedAt      string   `json:"createdAt"`
-	UpdatedAt      string   `json:"updatedAt"`
+	CreatedAt      string   `json:"createdAt" example:"2026-12-28T03:22:56.637Z"`
+	UpdatedAt      string   `json:"updatedAt" example:"2026-12-28T03:48:35.824Z"`
 	Favorited      bool     `json:"favorited"`
 	FavoritesCount int64    `json:"favoritesCount"`
 	Author         Profile  `json:"author"`
+}
+
+// Article là một bài viết đầy đủ.
+type Article struct {
+	ArticleSummary
+	Body string `json:"body"`
+}
+
+// Summaries bỏ body khỏi danh sách.
+func Summaries(articles []Article) []ArticleSummary {
+	out := make([]ArticleSummary, len(articles))
+	for i, a := range articles {
+		out[i] = a.ArticleSummary
+	}
+	return out
 }
 
 // Viewer là các field không nằm trong bảng articles, tính theo người đang xem.
@@ -32,21 +46,26 @@ type Viewer struct {
 // NewArticle đổi một model thành DTO. Author và Tags phải được nạp trước.
 // Hàm thuần: không truy vấn DB để khỏi sinh N+1 ẩn.
 func NewArticle(a models.Article, v Viewer) Article {
-	tags := make([]string, 0, len(a.Tags))
-	for _, t := range a.Tags {
-		tags = append(tags, t.Name)
+	tags := a.TagOrder
+	if len(tags) == 0 { // bài tạo trước khi có TagOrder
+		tags = make([]string, 0, len(a.Tags))
+		for _, t := range a.Tags {
+			tags = append(tags, t.Name)
+		}
 	}
 	return Article{
-		Slug:           a.Slug,
-		Title:          a.Title,
-		Description:    a.Description,
-		Body:           a.Body,
-		TagList:        tags,
-		CreatedAt:      formatTime(a.CreatedAt),
-		UpdatedAt:      formatTime(a.UpdatedAt),
-		Favorited:      v.Favorited,
-		FavoritesCount: v.FavoritesCount,
-		Author:         NewProfile(a.Author, v.FollowingAuthor),
+		Body: a.Body,
+		ArticleSummary: ArticleSummary{
+			Slug:           a.Slug,
+			Title:          a.Title,
+			Description:    a.Description,
+			TagList:        tags,
+			CreatedAt:      formatTime(a.CreatedAt),
+			UpdatedAt:      formatTime(a.UpdatedAt),
+			Favorited:      v.Favorited,
+			FavoritesCount: v.FavoritesCount,
+			Author:         NewProfile(a.Author, v.FollowingAuthor),
+		},
 	}
 }
 

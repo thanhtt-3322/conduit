@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/thanhtt-3322/conduit/internal/presenter"
 )
 
 // TagService là danh sách tag (có cache) mà các handler cần.
@@ -23,11 +25,17 @@ func NewTagHandler(tags TagService) *TagHandler {
 	return &TagHandler{tags: tags}
 }
 
-// List trả GET /api/tags.
+// List godoc
+//
+//	@Summary	Danh sách tag
+//	@Tags		tags
+//	@Produce	json
+//	@Success	200	{object}	presenter.TagsResponse
+//	@Router		/tags [get]
 func (h *TagHandler) List(c *echo.Context) error {
 	names, err := h.tags.List(c.Request().Context())
 	if err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, map[string]any{"tags": names})
+	return c.JSON(http.StatusOK, presenter.TagsResponse{Tags: names})
 }

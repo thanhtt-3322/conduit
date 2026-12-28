@@ -65,7 +65,7 @@ func (h *ArticleHandler) listByCursor(c *echo.Context, filter repository.Article
 		nextCursor = &s
 	}
 	return c.JSON(http.StatusOK, map[string]any{
-		"articles":   out,
+		"articles":   presenter.Summaries(out),
 		"nextCursor": nextCursor,
 	})
 }

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/gosimple/slug"
 	"github.com/labstack/echo/v5"
 
 	"github.com/thanhtt-3322/conduit/internal/middleware"
@@ -22,7 +21,8 @@ type ArticleRepository interface {
 	ListAfter(ctx context.Context, f repository.ArticleFilter, after *repository.Cursor) ([]models.Article, *repository.Cursor, error)
 	FindBySlug(ctx context.Context, slug string) (*models.Article, error)
 	CreateWithTags(ctx context.Context, a *models.Article, tags []string) error
-	Update(ctx context.Context, a *models.Article) error
+	// Update lưu bài viết; tags khác nil thì thay toàn bộ tag.
+	Update(ctx context.Context, a *models.Article, tags *[]string) error
 	Delete(ctx context.Context, a *models.Article) error
 }
 
@@ -56,6 +56,8 @@ type updateArticleRequest struct {
 		Title       *string `json:"title" validate:"omitnil,notblank"`
 		Description *string `json:"description" validate:"omitnil,notblank"`
 		Body        *string `json:"body" validate:"omitnil,notblank"`
+		// Không gửi là giữ nguyên, [] là gỡ hết tag, null bị từ chối.
+		TagList optionalStrings `json:"tagList" swaggertype:"array,string"`
 	} `json:"article"`
 }
 
@@ -90,7 +92,18 @@ func bindListQuery(c *echo.Context) (listQuery, error) {
 	return q, nil
 }
 
-// List trả GET /api/articles.
+// List godoc
+//
+//	@Summary	Danh sách bài viết
+//	@Tags		articles
+//	@Produce	json
+//	@Param		tag query string false "Lọc theo tag"
+//	@Param		author query string false "Username tác giả"
+//	@Param		favorited query string false "Username người đã thích"
+//	@Param		limit query int false "Mặc định 20, tối đa 100"
+//	@Param		offset query int false "Mặc định 0"
+//	@Success	200	{object}	presenter.ArticlesResponse
+//	@Router		/articles [get]
 func (h *ArticleHandler) List(c *echo.Context) error {
 	logViewer(c)
 	q, err := bindListQuery(c)
@@ -109,7 +122,17 @@ func (h *ArticleHandler) List(c *echo.Context) error {
 	return h.writeArticles(c, articles, total)
 }
 
-// Feed trả GET /api/articles/feed.
+// Feed godoc
+//
+//	@Summary	Bài của người đang follow
+//	@Tags		articles
+//	@Produce	json
+//	@Param		limit query int false "Mặc định 20, tối đa 100"
+//	@Param		offset query int false "Mặc định 0"
+//	@Security	Token
+//	@Success	200	{object}	presenter.ArticlesResponse
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Router		/articles/feed [get]
 func (h *ArticleHandler) Feed(c *echo.Context) error {
 	q, err := bindListQuery(c)
 	if err != nil {
@@ -127,7 +150,7 @@ func (h *ArticleHandler) writeArticles(c *echo.Context, articles []models.Articl
 	if err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, map[string]any{"articles": out, "articlesCount": total})
+	return c.JSON(http.StatusOK, presenter.ArticlesResponse{Articles: presenter.Summaries(out), ArticlesCount: total})
 }
 
 func (h *ArticleHandler) writeArticle(c *echo.Context, status int, a *models.Article) error {
@@ -135,15 +158,35 @@ func (h *ArticleHandler) writeArticle(c *echo.Context, status int, a *models.Art
 	if err != nil {
 		return err
 	}
-	return c.JSON(status, map[string]any{"article": out[0]})
+	return c.JSON(status, presenter.ArticleResponse{Article: out[0]})
 }
 
-// Favorite trả POST /api/articles/:slug/favorite.
+// Favorite godoc
+//
+//	@Summary	Thích bài viết
+//	@Tags		articles
+//	@Produce	json
+//	@Param		slug path string true "Slug bài viết"
+//	@Security	Token
+//	@Success	200	{object}	presenter.ArticleResponse
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Failure	404	{object}	presenter.ErrorResponse
+//	@Router		/articles/{slug}/favorite [post]
 func (h *ArticleHandler) Favorite(c *echo.Context) error {
 	return h.setFavorite(c, h.social.Favorite)
 }
 
-// Unfavorite trả DELETE /api/articles/:slug/favorite.
+// Unfavorite godoc
+//
+//	@Summary	Bỏ thích
+//	@Tags		articles
+//	@Produce	json
+//	@Param		slug path string true "Slug bài viết"
+//	@Security	Token
+//	@Success	200	{object}	presenter.ArticleResponse
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Failure	404	{object}	presenter.ErrorResponse
+//	@Router		/articles/{slug}/favorite [delete]
 func (h *ArticleHandler) Unfavorite(c *echo.Context) error {
 	return h.setFavorite(c, h.social.Unfavorite)
 }
@@ -163,7 +206,15 @@ func (h *ArticleHandler) setFavorite(c *echo.Context, apply func(ctx context.Con
 	return h.writeArticle(c, http.StatusOK, a)
 }
 
-// Get trả GET /api/articles/:slug.
+// Get godoc
+//
+//	@Summary	Lấy bài theo slug
+//	@Tags		articles
+//	@Produce	json
+//	@Param		slug path string true "Slug bài viết"
+//	@Success	200	{object}	presenter.ArticleResponse
+//	@Failure	404	{object}	presenter.ErrorResponse
+//	@Router		/articles/{slug} [get]
 func (h *ArticleHandler) Get(c *echo.Context) error {
 	logViewer(c)
 	a, err := h.find(c)
@@ -173,7 +224,17 @@ func (h *ArticleHandler) Get(c *echo.Context) error {
 	return h.writeArticle(c, http.StatusOK, a)
 }
 
-// Create trả POST /api/articles.
+// Create godoc
+//
+//	@Summary	Tạo bài viết
+//	@Tags		articles
+//	@Produce	json
+//	@Param		request body createArticleRequest true "Body"
+//	@Security	Token
+//	@Success	201	{object}	presenter.ArticleResponse
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Failure	422	{object}	presenter.ErrorResponse
+//	@Router		/articles [post]
 func (h *ArticleHandler) Create(c *echo.Context) error {
 	author, err := currentUser(c, h.users)
 	if err != nil {
@@ -187,21 +248,36 @@ func (h *ArticleHandler) Create(c *echo.Context) error {
 		return err
 	}
 	a := &models.Article{
-		Slug:        slug.Make(req.Article.Title),
 		Title:       req.Article.Title,
 		Description: req.Article.Description,
 		Body:        req.Article.Body,
 		AuthorID:    author.ID,
 	}
-	if err := h.repo.CreateWithTags(c.Request().Context(), a, req.Article.TagList); err != nil {
-		return articleWriteError(err)
+	err = saveWithUniqueSlug(a, slugFor(a.Title), func() error {
+		return h.repo.CreateWithTags(c.Request().Context(), a, req.Article.TagList)
+	})
+	if err != nil {
+		return err
 	}
 	h.tags.Invalidate(c.Request().Context()) // có thể vừa thêm tag mới
 	a.Author = *author
 	return h.writeArticle(c, http.StatusCreated, a)
 }
 
-// Update trả PUT /api/articles/:slug, chỉ đổi field có gửi lên.
+// Update godoc
+//
+//	@Summary	Sửa bài viết
+//	@Tags		articles
+//	@Produce	json
+//	@Param		slug path string true "Slug bài viết"
+//	@Param		request body updateArticleRequest true "Body"
+//	@Security	Token
+//	@Success	200	{object}	presenter.ArticleResponse
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Failure	403	{object}	presenter.ErrorResponse
+//	@Failure	404	{object}	presenter.ErrorResponse
+//	@Failure	422	{object}	presenter.ErrorResponse
+//	@Router		/articles/{slug} [put]
 func (h *ArticleHandler) Update(c *echo.Context) error {
 	var req updateArticleRequest
 	// BindBody: không cho query hay path ghi vào DTO.
@@ -216,9 +292,16 @@ func (h *ArticleHandler) Update(c *echo.Context) error {
 		return err
 	}
 	in := req.Article
-	if in.Title != nil && *in.Title != a.Title {
+	if in.TagList.Set && in.TagList.Value == nil {
+		return &presenter.APIError{Status: http.StatusUnprocessableEntity, Field: "tagList", Message: "can't be blank"}
+	}
+	newSlug := a.Slug
+	if in.Title != nil {
+		// Chỉ đổi slug khi phần chữ của title đổi, tránh làm hỏng link cũ.
+		if slugFor(*in.Title) != slugFor(a.Title) {
+			newSlug = slugFor(*in.Title)
+		}
 		a.Title = *in.Title
-		a.Slug = slug.Make(*in.Title)
 	}
 	if in.Description != nil {
 		a.Description = *in.Description
@@ -226,14 +309,28 @@ func (h *ArticleHandler) Update(c *echo.Context) error {
 	if in.Body != nil {
 		a.Body = *in.Body
 	}
-	if err := h.repo.Update(c.Request().Context(), a); err != nil {
-		return articleWriteError(err)
+	err = saveWithUniqueSlug(a, newSlug, func() error {
+		return h.repo.Update(c.Request().Context(), a, in.TagList.Value)
+	})
+	if err != nil {
+		return err
 	}
 	h.tags.Invalidate(c.Request().Context())
 	return h.writeArticle(c, http.StatusOK, a)
 }
 
-// Delete trả DELETE /api/articles/:slug.
+// Delete godoc
+//
+//	@Summary	Xóa bài viết
+//	@Tags		articles
+//	@Produce	json
+//	@Param		slug path string true "Slug bài viết"
+//	@Security	Token
+//	@Success	204	"Đã xóa"
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Failure	403	{object}	presenter.ErrorResponse
+//	@Failure	404	{object}	presenter.ErrorResponse
+//	@Router		/articles/{slug} [delete]
 func (h *ArticleHandler) Delete(c *echo.Context) error {
 	a, err := middleware.Article(c)
 	if err != nil {
@@ -253,14 +350,7 @@ func (h *ArticleHandler) find(c *echo.Context) (*models.Article, error) {
 func findArticle(c *echo.Context, repo ArticleRepository) (*models.Article, error) {
 	a, err := repo.FindBySlug(c.Request().Context(), c.Param("slug"))
 	if errors.Is(err, repository.ErrNotFound) {
-		return nil, errNotFound()
+		return nil, presenter.NotFound("article")
 	}
 	return a, err
-}
-
-func articleWriteError(err error) error {
-	if errors.Is(err, repository.ErrDuplicate) {
-		return &presenter.APIError{Status: http.StatusConflict, Field: "title", Message: "has already been taken"}
-	}
-	return err
 }

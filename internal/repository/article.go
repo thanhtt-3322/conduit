@@ -60,9 +60,46 @@ func (r *ArticleRepository) page(ctx context.Context, limit, offset int, filters
 	}
 	var articles []models.Article
 	err := base.Scopes(newestFirst, Paginate(limit, offset)).
-		Joins("Author").Preload("Tags", orderTags).
+		Joins("Author").
 		Find(&articles).Error
+	if err == nil {
+		err = r.loadTags(ctx, articles)
+	}
 	return articles, total, mapError("list articles", err)
+}
+
+// loadTags nạp tag cho cả trang bằng MỘT câu JOIN. Preload many2many tốn hai
+// câu và quét qua reflection, là điểm nóng CPU của GET /api/articles khi đo
+// bằng pprof.
+func (r *ArticleRepository) loadTags(ctx context.Context, articles []models.Article) error {
+	if len(articles) == 0 {
+		return nil
+	}
+	ids := make([]uint, len(articles))
+	index := make(map[uint]int, len(articles))
+	for i, a := range articles {
+		ids[i], index[a.ID] = a.ID, i
+	}
+	rows, err := r.db.WithContext(ctx).Table("article_tags").
+		Select("article_tags.article_id, tags.id, tags.name").
+		Joins("JOIN tags ON tags.id = article_tags.tag_id").
+		Where("article_tags.article_id IN ?", ids).
+		Order("tags.id").
+		Rows()
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var articleID uint
+		var t models.Tag
+		if err := rows.Scan(&articleID, &t.ID, &t.Name); err != nil {
+			return err
+		}
+		a := &articles[index[articleID]]
+		a.Tags = append(a.Tags, t)
+	}
+	return rows.Err()
 }
 
 // Cursor là vị trí của bài cuối trang trước.
@@ -80,7 +117,10 @@ func (r *ArticleRepository) ListAfter(ctx context.Context, f ArticleFilter, afte
 		q = q.Scopes(Before(after.CreatedAt, after.ID))
 	}
 	// Lấy dư một bài để biết còn trang sau hay không.
-	err = q.Joins("Author").Preload("Tags", orderTags).Limit(f.Limit + 1).Find(&articles).Error
+	err = q.Joins("Author").Limit(f.Limit + 1).Find(&articles).Error
+	if err == nil {
+		err = r.loadTags(ctx, articles)
+	}
 	if err != nil {
 		return nil, nil, mapError("list articles after cursor", err)
 	}
@@ -110,20 +150,33 @@ func (r *ArticleRepository) CreateWithTags(ctx context.Context, a *models.Articl
 		if err != nil {
 			return err
 		}
-		a.Tags = tags
+		a.Tags, a.TagOrder = tags, tagNames(tags)
 		// Omit("Tags.*"): chỉ ghi article_tags, không upsert lại bảng tags.
 		return tx.Omit("Author", "Tags.*").Create(a).Error
 	})
 	return mapError("create article", err)
 }
 
-// Update lưu các cột của bài viết, không đụng tới quan hệ.
-func (r *ArticleRepository) Update(ctx context.Context, a *models.Article) error {
-	return mapError("update article", r.db.WithContext(ctx).
+// Update lưu các cột của bài viết. names khác nil thì thay toàn bộ tag (rỗng là
+// gỡ hết) trong cùng transaction.
+func (r *ArticleRepository) Update(ctx context.Context, a *models.Article, names *[]string) error {
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if names != nil {
+			tags, err := findOrCreateTags(tx, *names)
+			if err != nil {
+				return err
+			}
+			a.TagOrder = tagNames(tags)
+			if err := tx.Model(a).Omit("Tags.*").Association("Tags").Replace(tags); err != nil {
+				return err
+			}
+			a.Tags = tags
+		}
 		// Không ghi đè bộ đếm bằng giá trị đã đọc trước đó: request favorite
 		// chen giữa lúc đọc và lúc lưu sẽ bị mất.
-		Omit(clause.Associations, "FavoritesCount").
-		Save(a).Error)
+		return tx.Omit(clause.Associations, "FavoritesCount").Save(a).Error
+	})
+	return mapError("update article", err)
 }
 
 // Delete xóa hẳn bài viết.

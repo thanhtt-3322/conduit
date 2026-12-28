@@ -70,7 +70,16 @@ func (f *fakeArticleRepo) CreateWithTags(_ context.Context, a *models.Article, t
 	return nil
 }
 
-func (f *fakeArticleRepo) Update(_ context.Context, a *models.Article) error {
+func (f *fakeArticleRepo) Update(_ context.Context, a *models.Article, tags *[]string) error {
+	if i := f.find(a.Slug); i >= 0 && f.articles[i].ID != a.ID {
+		return repository.ErrDuplicate
+	}
+	if tags != nil {
+		a.Tags, a.TagOrder = nil, *tags
+		for _, name := range *tags {
+			a.Tags = append(a.Tags, models.Tag{Name: name})
+		}
+	}
 	for i, old := range f.articles {
 		if old.ID == a.ID {
 			stored := *a

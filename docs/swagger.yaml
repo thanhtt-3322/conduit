@@ -1,0 +1,780 @@
+basePath: /api
+definitions:
+  handlers.createArticleRequest:
+    properties:
+      article:
+        properties:
+          body:
+            type: string
+          description:
+            type: string
+          tagList:
+            items:
+              type: string
+            type: array
+          title:
+            type: string
+        required:
+        - body
+        - description
+        - title
+        type: object
+    type: object
+  handlers.createCommentRequest:
+    properties:
+      comment:
+        properties:
+          body:
+            type: string
+        required:
+        - body
+        type: object
+    type: object
+  handlers.loginRequest:
+    properties:
+      user:
+        properties:
+          email:
+            type: string
+          password:
+            type: string
+        required:
+        - email
+        - password
+        type: object
+    type: object
+  handlers.registerRequest:
+    properties:
+      user:
+        properties:
+          email:
+            type: string
+          password:
+            minLength: 8
+            type: string
+          username:
+            type: string
+        required:
+        - email
+        - password
+        - username
+        type: object
+    type: object
+  handlers.updateArticleRequest:
+    properties:
+      article:
+        properties:
+          body:
+            type: string
+          description:
+            type: string
+          tagList:
+            description: Không gửi là giữ nguyên, [] là gỡ hết tag, null bị từ chối.
+            items:
+              type: string
+            type: array
+          title:
+            type: string
+        type: object
+    type: object
+  handlers.updateUserRequest:
+    properties:
+      user:
+        properties:
+          bio:
+            type: string
+          email:
+            type: string
+          image:
+            type: string
+          password:
+            type: string
+          username:
+            type: string
+        type: object
+    type: object
+  presenter.Article:
+    properties:
+      author:
+        $ref: '#/definitions/presenter.Profile'
+      body:
+        type: string
+      createdAt:
+        example: "2026-12-28T03:22:56.637Z"
+        type: string
+      description:
+        type: string
+      favorited:
+        type: boolean
+      favoritesCount:
+        type: integer
+      slug:
+        type: string
+      tagList:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      updatedAt:
+        example: "2026-12-28T03:48:35.824Z"
+        type: string
+    type: object
+  presenter.ArticleResponse:
+    properties:
+      article:
+        $ref: '#/definitions/presenter.Article'
+    type: object
+  presenter.ArticleSummary:
+    properties:
+      author:
+        $ref: '#/definitions/presenter.Profile'
+      createdAt:
+        example: "2026-12-28T03:22:56.637Z"
+        type: string
+      description:
+        type: string
+      favorited:
+        type: boolean
+      favoritesCount:
+        type: integer
+      slug:
+        type: string
+      tagList:
+        items:
+          type: string
+        type: array
+      title:
+        type: string
+      updatedAt:
+        example: "2026-12-28T03:48:35.824Z"
+        type: string
+    type: object
+  presenter.ArticlesResponse:
+    properties:
+      articles:
+        items:
+          $ref: '#/definitions/presenter.ArticleSummary'
+        type: array
+      articlesCount:
+        type: integer
+    type: object
+  presenter.Comment:
+    properties:
+      author:
+        $ref: '#/definitions/presenter.Profile'
+      body:
+        type: string
+      createdAt:
+        type: string
+      id:
+        type: integer
+      updatedAt:
+        type: string
+    type: object
+  presenter.CommentResponse:
+    properties:
+      comment:
+        $ref: '#/definitions/presenter.Comment'
+    type: object
+  presenter.CommentsResponse:
+    properties:
+      comments:
+        items:
+          $ref: '#/definitions/presenter.Comment'
+        type: array
+    type: object
+  presenter.ErrorResponse:
+    properties:
+      errors:
+        additionalProperties:
+          items:
+            type: string
+          type: array
+        type: object
+    type: object
+  presenter.Profile:
+    properties:
+      bio:
+        description: RealWorld cho phép null
+        type: string
+      following:
+        type: boolean
+      image:
+        type: string
+      username:
+        type: string
+    type: object
+  presenter.ProfileResponse:
+    properties:
+      profile:
+        $ref: '#/definitions/presenter.Profile'
+    type: object
+  presenter.TagsResponse:
+    properties:
+      tags:
+        items:
+          type: string
+        type: array
+    type: object
+  presenter.User:
+    properties:
+      bio:
+        type: string
+      email:
+        type: string
+      image:
+        type: string
+      token:
+        type: string
+      username:
+        type: string
+    type: object
+  presenter.UserResponse:
+    properties:
+      user:
+        $ref: '#/definitions/presenter.User'
+    type: object
+info:
+  contact: {}
+  description: Backend RealWorld (Conduit) viết bằng Echo v5 và GORM.
+  title: Conduit API
+  version: "1.0"
+paths:
+  /articles:
+    get:
+      parameters:
+      - description: Lọc theo tag
+        in: query
+        name: tag
+        type: string
+      - description: Username tác giả
+        in: query
+        name: author
+        type: string
+      - description: Username người đã thích
+        in: query
+        name: favorited
+        type: string
+      - description: Mặc định 20, tối đa 100
+        in: query
+        name: limit
+        type: integer
+      - description: Mặc định 0
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.ArticlesResponse'
+      summary: Danh sách bài viết
+      tags:
+      - articles
+    post:
+      parameters:
+      - description: Body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.createArticleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/presenter.ArticleResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Tạo bài viết
+      tags:
+      - articles
+  /articles/{slug}:
+    delete:
+      parameters:
+      - description: Slug bài viết
+        in: path
+        name: slug
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Đã xóa
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Xóa bài viết
+      tags:
+      - articles
+    get:
+      parameters:
+      - description: Slug bài viết
+        in: path
+        name: slug
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.ArticleResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      summary: Lấy bài theo slug
+      tags:
+      - articles
+    put:
+      parameters:
+      - description: Slug bài viết
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: Body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.updateArticleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.ArticleResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Sửa bài viết
+      tags:
+      - articles
+  /articles/{slug}/comments:
+    get:
+      parameters:
+      - description: Slug bài viết
+        in: path
+        name: slug
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.CommentsResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      summary: Danh sách comment
+      tags:
+      - comments
+    post:
+      parameters:
+      - description: Slug bài viết
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: Body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.createCommentRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/presenter.CommentResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Thêm comment
+      tags:
+      - comments
+  /articles/{slug}/comments/{id}:
+    delete:
+      parameters:
+      - description: Slug bài viết
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: ID comment
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: Đã xóa
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Xóa comment
+      tags:
+      - comments
+  /articles/{slug}/favorite:
+    delete:
+      parameters:
+      - description: Slug bài viết
+        in: path
+        name: slug
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.ArticleResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Bỏ thích
+      tags:
+      - articles
+    post:
+      parameters:
+      - description: Slug bài viết
+        in: path
+        name: slug
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.ArticleResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Thích bài viết
+      tags:
+      - articles
+  /articles/feed:
+    get:
+      parameters:
+      - description: Mặc định 20, tối đa 100
+        in: query
+        name: limit
+        type: integer
+      - description: Mặc định 0
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.ArticlesResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Bài của người đang follow
+      tags:
+      - articles
+  /profiles/{username}:
+    get:
+      parameters:
+      - description: Username
+        in: path
+        name: username
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.ProfileResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      summary: Xem profile
+      tags:
+      - profiles
+  /profiles/{username}/follow:
+    delete:
+      parameters:
+      - description: Username
+        in: path
+        name: username
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.ProfileResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Bỏ follow
+      tags:
+      - profiles
+    post:
+      parameters:
+      - description: Username
+        in: path
+        name: username
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.ProfileResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Follow
+      tags:
+      - profiles
+  /tags:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.TagsResponse'
+      summary: Danh sách tag
+      tags:
+      - tags
+  /user:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.UserResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Người dùng hiện tại
+      tags:
+      - users
+    put:
+      parameters:
+      - description: Body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.updateUserRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.UserResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      security:
+      - Token: []
+      summary: Cập nhật người dùng
+      tags:
+      - users
+  /users:
+    post:
+      parameters:
+      - description: Body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.registerRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/presenter.UserResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      summary: Đăng ký
+      tags:
+      - users
+  /users/login:
+    post:
+      parameters:
+      - description: Body
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handlers.loginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/presenter.UserResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/presenter.ErrorResponse'
+      summary: Đăng nhập
+      tags:
+      - users
+securityDefinitions:
+  Token:
+    description: 'Nhập: `Token <jwt>` (không phải Bearer).'
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"

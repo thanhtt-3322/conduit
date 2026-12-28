@@ -56,6 +56,11 @@ func Migrate(db *gorm.DB, dsn string) error {
 	if err := db.AutoMigrate(&models.Article{}, &models.Comment{}, &models.Follow{}, &models.Favorite{}); err != nil {
 		return fmt.Errorf("repository: auto migrate: %w", err)
 	}
+	// Khóa chính (article_id, tag_id) không giúp được truy vấn lọc theo tag, và
+	// bảng nối do GORM tạo nên không khai báo index bằng tag struct được.
+	if err := db.Exec("CREATE INDEX IF NOT EXISTS idx_article_tags_tag_id ON article_tags (tag_id)").Error; err != nil {
+		return fmt.Errorf("repository: index article_tags: %w", err)
+	}
 	return nil
 }
 

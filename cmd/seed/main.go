@@ -2,6 +2,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
@@ -18,9 +19,10 @@ import (
 // seedPassword là mật khẩu của các user mẫu, chỉ dùng trên máy phát triển.
 const seedPassword = "password123"
 
-const articleCount = 50
+var articleCount = flag.Int("articles", 50, "tổng số bài viết cần có (ít nhất 3)")
 
 func main() {
+	flag.Parse()
 	if err := run(); err != nil {
 		slog.Error("seed failed", "error", err)
 		os.Exit(1)
@@ -114,12 +116,12 @@ func seed(db *gorm.DB) error {
 	return nil
 }
 
-// seedBulk thêm bài seed-4 … seed-50, chia đều cho 3 tác giả. Cứ bài thứ n lại
+// seedBulk thêm bài seed-4 … seed-N, chia đều cho 3 tác giả. Cứ bài thứ n lại
 // gắn tag theo chu kỳ để mỗi bộ lọc trả một số lượng khác nhau.
 func seedBulk(db *gorm.DB, users map[string]*models.User, tags map[string]models.Tag) error {
 	authors := []string{"jake", "jane", "alex"}
 	names := []string{"go", "echo", "gorm", "docker", "testing"}
-	for i := 4; i <= articleCount; i++ {
+	for i := 4; i <= *articleCount; i++ {
 		title := fmt.Sprintf("Seed %d", i)
 		a := models.Article{
 			Slug: fmt.Sprintf("seed-%d", i), Title: title,

@@ -40,7 +40,15 @@ type createCommentRequest struct {
 	} `json:"comment"`
 }
 
-// List trả GET comments của một bài.
+// List godoc
+//
+//	@Summary	Danh sách comment
+//	@Tags		comments
+//	@Produce	json
+//	@Param		slug path string true "Slug bài viết"
+//	@Success	200	{object}	presenter.CommentsResponse
+//	@Failure	404	{object}	presenter.ErrorResponse
+//	@Router		/articles/{slug}/comments [get]
 func (h *CommentHandler) List(c *echo.Context) error {
 	a, err := findArticle(c, h.articles)
 	if err != nil {
@@ -58,10 +66,22 @@ func (h *CommentHandler) List(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, map[string]any{"comments": presenter.NewComments(comments, following)})
+	return c.JSON(http.StatusOK, presenter.CommentsResponse{Comments: presenter.NewComments(comments, following)})
 }
 
-// Create trả POST comment.
+// Create godoc
+//
+//	@Summary	Thêm comment
+//	@Tags		comments
+//	@Produce	json
+//	@Param		slug path string true "Slug bài viết"
+//	@Param		request body createCommentRequest true "Body"
+//	@Security	Token
+//	@Success	201	{object}	presenter.CommentResponse
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Failure	404	{object}	presenter.ErrorResponse
+//	@Failure	422	{object}	presenter.ErrorResponse
+//	@Router		/articles/{slug}/comments [post]
 func (h *CommentHandler) Create(c *echo.Context) error {
 	user, err := currentUser(c, h.users)
 	if err != nil {
@@ -84,10 +104,22 @@ func (h *CommentHandler) Create(c *echo.Context) error {
 		return err
 	}
 	comment.Author = *user
-	return c.JSON(http.StatusCreated, map[string]any{"comment": presenter.NewComment(*comment, false)})
+	return c.JSON(http.StatusCreated, presenter.CommentResponse{Comment: presenter.NewComment(*comment, false)})
 }
 
-// Delete trả DELETE /api/articles/:slug/comments/:id.
+// Delete godoc
+//
+//	@Summary	Xóa comment
+//	@Tags		comments
+//	@Produce	json
+//	@Param		slug path string true "Slug bài viết"
+//	@Param		id path int true "ID comment"
+//	@Security	Token
+//	@Success	204	"Đã xóa"
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Failure	403	{object}	presenter.ErrorResponse
+//	@Failure	404	{object}	presenter.ErrorResponse
+//	@Router		/articles/{slug}/comments/{id} [delete]
 func (h *CommentHandler) Delete(c *echo.Context) error {
 	a, err := findArticle(c, h.articles)
 	if err != nil {
@@ -95,17 +127,17 @@ func (h *CommentHandler) Delete(c *echo.Context) error {
 	}
 	id, err := echo.PathParam[uint](c, "id")
 	if err != nil {
-		return errNotFound() // id không phải số thì không có comment nào như vậy
+		return presenter.NotFound("comment") // id không phải số thì không có comment nào như vậy
 	}
 	cm, err := h.comments.FindInArticle(c.Request().Context(), id, a.ID)
 	if errors.Is(err, repository.ErrNotFound) {
-		return errNotFound()
+		return presenter.NotFound("comment")
 	}
 	if err != nil {
 		return err
 	}
 	if cm.AuthorID != middleware.UserID(c) {
-		return &presenter.APIError{Status: http.StatusForbidden, Field: "body", Message: "forbidden"}
+		return presenter.Forbidden("comment")
 	}
 	if err := h.comments.Delete(c.Request().Context(), cm); err != nil {
 		return err

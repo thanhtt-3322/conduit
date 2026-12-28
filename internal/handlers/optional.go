@@ -30,3 +30,15 @@ func (o optionalString) orEmpty() string {
 	}
 	return *o.Value
 }
+
+// optionalStrings là bản cho mảng chuỗi.
+type optionalStrings struct {
+	Set   bool
+	Value *[]string
+}
+
+// UnmarshalJSON chỉ được gọi khi field có trong body.
+func (o *optionalStrings) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	return json.Unmarshal(b, &o.Value)
+}

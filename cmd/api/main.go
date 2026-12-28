@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"flag"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -22,7 +23,20 @@ const (
 	tokenTTL        = 72 * time.Hour
 )
 
+// @title						Conduit API
+// @version					1.0
+// @description				Backend RealWorld (Conduit) viết bằng Echo v5 và GORM.
+// @BasePath					/api
+// @securityDefinitions.apikey	Token
+// @in							header
+// @name						Authorization
+// @description				Nhập: `Token <jwt>` (không phải Bearer).
 func main() {
+	healthcheck := flag.Bool("healthcheck", false, "gọi /api/ping của server đang chạy rồi thoát (cho Docker)")
+	flag.Parse()
+	if *healthcheck {
+		os.Exit(ping())
+	}
 	// Log JSON giống request log của Echo, để mọi dòng lọc được cùng một cách.
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	if err := run(); err != nil {
@@ -39,6 +53,9 @@ func run() error {
 	}
 	if err := cfg.CheckSecret(); err != nil {
 		return err
+	}
+	if cfg.PprofAddr != "" {
+		startPprof(cfg.PprofAddr)
 	}
 	db, err := repository.Open(cfg.DatabaseURL, cfg.DB, cfg.DBLogSQL)
 	if err != nil {

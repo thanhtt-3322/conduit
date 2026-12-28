@@ -1,0 +1,52 @@
+# Toàn bộ hệ thống: api + PostgreSQL + Redis.
+#   JWT_SECRET=$(openssl rand -base64 48) docker compose up -d --build --wait
+# Tên project riêng và chỉ publish cổng API (18091) để không đụng container
+# phát triển (5434, 6380) hay project khác trên máy.
+name: conduit-stack
+
+services:
+  api:
+    build: .
+    image: conduit-api
+    ports:
+      - "${API_PORT:-18091}:8080"
+    environment:
+      DATABASE_URL: postgres://conduit:secret@postgres:5432/conduit?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:?đặt JWT_SECRET, ít nhất 32 byte}
+      LOGIN_RATE_PER_MINUTE: ${LOGIN_RATE_PER_MINUTE:-5}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/api", "-healthcheck"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: conduit
+      # Mật khẩu chỉ cho môi trường học: DB không publish ra ngoài.
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: conduit
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # -h 127.0.0.1: server tạm lúc khởi tạo chỉ nghe unix socket, chưa tính.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "conduit"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+volumes:
+  pgdata:

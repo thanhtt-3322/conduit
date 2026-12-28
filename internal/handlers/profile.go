@@ -23,7 +23,15 @@ func NewProfileHandler(users UserFinder, social SocialRepository) *ProfileHandle
 	return &ProfileHandler{users: users, social: social}
 }
 
-// Get trả GET /api/profiles/:username.
+// Get godoc
+//
+//	@Summary	Xem profile
+//	@Tags		profiles
+//	@Produce	json
+//	@Param		username path string true "Username"
+//	@Success	200	{object}	presenter.ProfileResponse
+//	@Failure	404	{object}	presenter.ErrorResponse
+//	@Router		/profiles/{username} [get]
 func (h *ProfileHandler) Get(c *echo.Context) error {
 	logViewer(c)
 	u, err := h.find(c)
@@ -33,7 +41,18 @@ func (h *ProfileHandler) Get(c *echo.Context) error {
 	return h.write(c, u)
 }
 
-// Follow trả POST /api/profiles/:username/follow.
+// Follow godoc
+//
+//	@Summary	Follow
+//	@Tags		profiles
+//	@Produce	json
+//	@Param		username path string true "Username"
+//	@Security	Token
+//	@Success	200	{object}	presenter.ProfileResponse
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Failure	404	{object}	presenter.ErrorResponse
+//	@Failure	422	{object}	presenter.ErrorResponse
+//	@Router		/profiles/{username}/follow [post]
 func (h *ProfileHandler) Follow(c *echo.Context) error {
 	u, err := h.find(c)
 	if err != nil {
@@ -49,7 +68,17 @@ func (h *ProfileHandler) Follow(c *echo.Context) error {
 	return h.write(c, u)
 }
 
-// Unfollow trả DELETE /api/profiles/:username/follow.
+// Unfollow godoc
+//
+//	@Summary	Bỏ follow
+//	@Tags		profiles
+//	@Produce	json
+//	@Param		username path string true "Username"
+//	@Security	Token
+//	@Success	200	{object}	presenter.ProfileResponse
+//	@Failure	401	{object}	presenter.ErrorResponse
+//	@Failure	404	{object}	presenter.ErrorResponse
+//	@Router		/profiles/{username}/follow [delete]
 func (h *ProfileHandler) Unfollow(c *echo.Context) error {
 	u, err := h.find(c)
 	if err != nil {
@@ -64,7 +93,7 @@ func (h *ProfileHandler) Unfollow(c *echo.Context) error {
 func (h *ProfileHandler) find(c *echo.Context) (*models.User, error) {
 	u, err := h.users.FindByUsername(c.Request().Context(), c.Param("username"))
 	if errors.Is(err, repository.ErrNotFound) {
-		return nil, errNotFound()
+		return nil, presenter.NotFound("profile")
 	}
 	return u, err
 }
@@ -74,5 +103,5 @@ func (h *ProfileHandler) write(c *echo.Context, u *models.User) error {
 	if err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, map[string]any{"profile": presenter.NewProfile(*u, following[u.ID])})
+	return c.JSON(http.StatusOK, presenter.ProfileResponse{Profile: presenter.NewProfile(*u, following[u.ID])})
 }

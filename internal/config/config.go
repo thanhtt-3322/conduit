@@ -19,7 +19,9 @@ type Config struct {
 	DatabaseURL string
 	RedisURL    string
 	CORSOrigins []string
-	JWTSecret   []byte
+	// PprofAddr là địa chỉ riêng cho /debug/pprof; rỗng là tắt.
+	PprofAddr string
+	JWTSecret []byte
 	// LoginRatePerMinute: số lần login mỗi IP mỗi phút; 0 để tắt.
 	LoginRatePerMinute int
 
@@ -50,6 +52,7 @@ func Load() (Config, error) {
 		Port:        getenv("PORT", "8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
 		RedisURL:    getenv("REDIS_URL", "redis://localhost:6379/0"),
+		PprofAddr:   os.Getenv("PPROF_ADDR"),
 		DBLogSQL:    os.Getenv("DB_LOG_SQL") == "true",
 		JWTSecret:   []byte(os.Getenv("JWT_SECRET")),
 		CORSOrigins: strings.Split(getenv("CORS_ORIGINS", "http://localhost:3000"), ","),

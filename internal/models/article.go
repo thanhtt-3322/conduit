@@ -21,4 +21,7 @@ type Article struct {
 	// Xóa bài thì DB tự xóa comment và dòng trong article_tags.
 	Comments []Comment `gorm:"constraint:OnDelete:CASCADE"`
 	Tags     []Tag     `gorm:"many2many:article_tags;constraint:OnDelete:CASCADE"`
+	// TagOrder giữ thứ tự tagList client gửi; bảng nối article_tags không có
+	// thứ tự.
+	TagOrder []string `gorm:"serializer:json"`
 }

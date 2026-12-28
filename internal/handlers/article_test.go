@@ -43,8 +43,10 @@ func TestArticleCreate(t *testing.T) {
 			http.StatusUnprocessableEntity, `"title"`, 1, 0},
 		{"JSON hỏng", `{"article":`,
 			http.StatusBadRequest, `"errors"`, 1, 0},
-		{"trùng title", `{"article":{"title":"Hello","description":"d","body":"b"}}`,
-			http.StatusConflict, `"has already been taken"`, 1, 0},
+		{"trùng title được thêm hậu tố slug", `{"article":{"title":"Hello","description":"d","body":"b"}}`,
+			http.StatusCreated, `"slug":"hello-`, 2, 1},
+		{"title trùng route feed", `{"article":{"title":"Feed","description":"d","body":"b"}}`,
+			http.StatusCreated, `"slug":"feed-article"`, 2, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -68,6 +70,9 @@ func TestArticleOwnership(t *testing.T) {
 		{name: "PUT của người khác", method: put, path: "/api/articles/hello", body: change, as: janeID, want: 403},
 		{name: "PUT bài không có", method: put, path: "/api/articles/nope", body: change, as: jakeID, want: 404},
 		{name: "PUT field rỗng", method: put, path: "/api/articles/hello", body: `{"article":{"title":""}}`, as: jakeID, want: 422},
+		{name: "PUT tagList", method: put, path: "/api/articles/hello", body: `{"article":{"tagList":["b","a"]}}`, as: jakeID, want: 200, contains: []string{`"tagList":["b","a"]`}},
+		{name: "PUT tagList rỗng gỡ hết", method: put, path: "/api/articles/hello", body: `{"article":{"tagList":[]}}`, as: jakeID, want: 200, contains: []string{`"tagList":[]`}},
+		{name: "PUT tagList null", method: put, path: "/api/articles/hello", body: `{"article":{"tagList":null}}`, as: jakeID, want: 422},
 		{name: "PUT của tác giả", method: put, path: "/api/articles/hello", body: change, as: jakeID, want: 200, contains: []string{`"body":"new"`}},
 		{name: "đổi title đổi slug", method: put, path: "/api/articles/hello", body: `{"article":{"title":"Bye Now","description":"x"}}`, as: jakeID, want: 200, contains: []string{`"slug":"bye-now"`}},
 		{name: "DELETE của người khác", method: del, path: "/api/articles/bye-now", as: janeID, want: 403},

@@ -157,6 +157,10 @@ func TestIntegrationFilterByTagAndAuthor(t *testing.T) {
 			// Các bài trong cùng transaction trùng created_at nên thứ tự dựa vào id.
 			assert.Equal(t, tc.want, slugs(got))
 			assert.Equal(t, tc.total, total)
+			for _, a := range got { // tag nạp bằng loadTags
+				require.Len(t, a.Tags, 1, a.Slug)
+				assert.Contains(t, a.Slug, a.Tags[0].Name)
+			}
 		})
 	}
 }
@@ -188,7 +192,7 @@ func TestIntegrationFavoriteCounter(t *testing.T) {
 		require.NoError(t, social.Favorite(ctx, jane.ID, a.ID))
 	}
 	stale.Body = "sửa"
-	require.NoError(t, articles.Update(ctx, stale))
+	require.NoError(t, articles.Update(ctx, stale, nil))
 
 	got, err := articles.FindBySlug(ctx, "liked")
 	require.NoError(t, err)
@@ -235,4 +239,26 @@ func TestIntegrationFeedAndCursor(t *testing.T) {
 		cursor = next
 	}
 	assert.Equal(t, []string{"own", "c", "b", "a"}, seen)
+}
+
+func TestIntegrationReplaceTags(t *testing.T) {
+	ctx := context.Background()
+	tx := newTx(t)
+	jake := newUser(t, tx, "jake")
+	newArticle(t, tx, jake, "old", "go", "echo")
+	repo := repository.NewArticleRepository(tx)
+
+	for _, want := range [][]string{{"echo", "moi", "go"}, {}} {
+		a, err := repo.FindBySlug(ctx, "old")
+		require.NoError(t, err)
+		require.NoError(t, repo.Update(ctx, a, &want))
+
+		got, err := repo.FindBySlug(ctx, "old")
+		require.NoError(t, err)
+		assert.Len(t, got.Tags, len(want))
+		assert.ElementsMatch(t, want, got.TagOrder)
+		if len(want) > 0 {
+			assert.Equal(t, want, got.TagOrder, "giữ thứ tự client gửi")
+		}
+	}
 }

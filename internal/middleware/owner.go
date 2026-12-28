@@ -3,7 +3,6 @@ package middleware
 import (
 	"context"
 	"errors"
-	"net/http"
 
 	"github.com/labstack/echo/v5"
 
@@ -26,13 +25,13 @@ func RequireArticleOwner(articles ArticleFinder) echo.MiddlewareFunc {
 		return func(c *echo.Context) error {
 			a, err := articles.FindBySlug(c.Request().Context(), c.Param("slug"))
 			if errors.Is(err, repository.ErrNotFound) {
-				return &presenter.APIError{Status: http.StatusNotFound, Field: "body", Message: "not found"}
+				return presenter.NotFound("article")
 			}
 			if err != nil {
 				return err
 			}
 			if a.AuthorID != UserID(c) {
-				return &presenter.APIError{Status: http.StatusForbidden, Field: "body", Message: "forbidden"}
+				return presenter.Forbidden("article")
 			}
 			c.Set(articleKey, a)
 			return next(c)

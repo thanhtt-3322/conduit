@@ -23,3 +23,13 @@ type ErrorResponse struct {
 func TokenError(message string) error {
 	return &APIError{Status: http.StatusUnauthorized, Field: "token", Message: message}
 }
+
+// NotFound là lỗi 404, key là tên tài nguyên: article, comment, profile.
+func NotFound(resource string) *APIError {
+	return &APIError{Status: http.StatusNotFound, Field: resource, Message: "not found"}
+}
+
+// Forbidden là lỗi 403 khi người gọi không phải chủ tài nguyên.
+func Forbidden(resource string) *APIError {
+	return &APIError{Status: http.StatusForbidden, Field: resource, Message: "forbidden"}
+}

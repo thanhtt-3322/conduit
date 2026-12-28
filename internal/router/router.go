@@ -58,6 +58,8 @@ func register(e *echo.Echo, opts Options) {
 	articles := handlers.NewArticleHandler(opts.Articles, opts.Users, opts.Social, opts.Tags)
 	comments := handlers.NewCommentHandler(opts.Articles, opts.Comments, opts.Users, opts.Social)
 
+	registerSwagger(e)
+
 	api := e.Group("/api")
 	api.GET("/ping", handlers.Ping)
 	api.GET("/tags", tags.List)
