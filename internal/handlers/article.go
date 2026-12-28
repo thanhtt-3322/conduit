@@ -31,11 +31,12 @@ type ArticleHandler struct {
 	repo   ArticleRepository
 	users  UserFinder
 	social SocialRepository
+	tags   TagService
 }
 
 // NewArticleHandler nhận dependency qua constructor.
-func NewArticleHandler(repo ArticleRepository, users UserFinder, social SocialRepository) *ArticleHandler {
-	return &ArticleHandler{repo: repo, users: users, social: social}
+func NewArticleHandler(repo ArticleRepository, users UserFinder, social SocialRepository, tags TagService) *ArticleHandler {
+	return &ArticleHandler{repo: repo, users: users, social: social, tags: tags}
 }
 
 // createArticleRequest là DTO riêng: chỉ chứa field client được phép gửi.
@@ -195,6 +196,7 @@ func (h *ArticleHandler) Create(c *echo.Context) error {
 	if err := h.repo.CreateWithTags(c.Request().Context(), a, req.Article.TagList); err != nil {
 		return articleWriteError(err)
 	}
+	h.tags.Invalidate(c.Request().Context()) // có thể vừa thêm tag mới
 	a.Author = *author
 	return h.writeArticle(c, http.StatusCreated, a)
 }
@@ -227,6 +229,7 @@ func (h *ArticleHandler) Update(c *echo.Context) error {
 	if err := h.repo.Update(c.Request().Context(), a); err != nil {
 		return articleWriteError(err)
 	}
+	h.tags.Invalidate(c.Request().Context())
 	return h.writeArticle(c, http.StatusOK, a)
 }
 

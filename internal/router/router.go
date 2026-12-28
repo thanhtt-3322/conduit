@@ -15,7 +15,7 @@ import (
 type Options struct {
 	CORSOrigins []string
 	Articles    handlers.ArticleRepository
-	Tags        handlers.TagRepository
+	Tags        handlers.TagService
 	Comments    handlers.CommentRepository
 	Users       handlers.UserRepository
 	Social      handlers.SocialRepository
@@ -55,7 +55,7 @@ func register(e *echo.Echo, opts Options) {
 	tags := handlers.NewTagHandler(opts.Tags)
 	users := handlers.NewUserHandler(opts.Users, opts.Tokens)
 	profiles := handlers.NewProfileHandler(opts.Users, opts.Social)
-	articles := handlers.NewArticleHandler(opts.Articles, opts.Users, opts.Social)
+	articles := handlers.NewArticleHandler(opts.Articles, opts.Users, opts.Social, opts.Tags)
 	comments := handlers.NewCommentHandler(opts.Articles, opts.Comments, opts.Users, opts.Social)
 
 	api := e.Group("/api")

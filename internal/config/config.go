@@ -4,16 +4,20 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/joho/godotenv"
 )
 
 // Config gom mọi giá trị có thể khác nhau giữa các môi trường.
 type Config struct {
 	Port        string
 	DatabaseURL string
+	RedisURL    string
 	CORSOrigins []string
 	JWTSecret   []byte
 	// LoginRatePerMinute: số lần login mỗi IP mỗi phút; 0 để tắt.
@@ -37,9 +41,15 @@ const minSecretBytes = 32
 // Load báo lỗi ngay lúc khởi động nếu cấu hình thiếu hoặc sai,
 // thay vì để request đầu tiên mới phát hiện.
 func Load() (Config, error) {
+	// .env chỉ để tiện khi phát triển: biến đã có trong môi trường được ưu
+	// tiên, và production không có file này thì bỏ qua.
+	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return Config{}, fmt.Errorf("config: load .env: %w", err)
+	}
 	cfg := Config{
 		Port:        getenv("PORT", "8080"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
+		RedisURL:    getenv("REDIS_URL", "redis://localhost:6379/0"),
 		DBLogSQL:    os.Getenv("DB_LOG_SQL") == "true",
 		JWTSecret:   []byte(os.Getenv("JWT_SECRET")),
 		CORSOrigins: strings.Split(getenv("CORS_ORIGINS", "http://localhost:3000"), ","),

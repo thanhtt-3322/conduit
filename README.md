@@ -7,9 +7,9 @@ Bài tập học phần "Echo Framework – Xây dựng REST API với Go".
 ```sh
 docker run -d --name conduit-db -e POSTGRES_USER=conduit -e POSTGRES_PASSWORD=secret \
   -e POSTGRES_DB=conduit -p 5434:5432 postgres:16
+docker run -d --name conduit-redis -p 6380:6379 redis:7
 cp .env.example .env       # điền JWT_SECRET: openssl rand -base64 48
-set -a; . ./.env; set +a
-go run ./cmd/api
+go run ./cmd/api           # tự nạp .env; biến đã export được ưu tiên
 ```
 
 Cổng mặc định là 8080, đổi bằng biến `PORT`.
@@ -25,7 +25,7 @@ internal/repository/ truy vấn DB, không biết gì về HTTP
 internal/presenter/ DTO và mapper theo format RealWorld
 internal/handlers/  nhận request, trả JSON
 internal/middleware/ JWT bắt buộc / tùy chọn, chủ sở hữu bài viết
-internal/service/   bcrypt, ký JWT
+internal/service/   bcrypt, ký JWT, cache tag (Redis)
 internal/router/    middleware và route
 migrations/         SQL của golang-migrate (users, tags)
 ```
@@ -90,6 +90,29 @@ curl -s -X POST localhost:8080/api/profiles/jake/follow -H "Authorization: Token
 - `GET /api/articles?favorited=<username>` lọc bài người đó đã thích.
 - Một trang 20 bài cho người đã đăng nhập: 64 câu SELECT khi tính từng bài, còn 6 câu khi gom nhóm.
 - `articles.favorites_count` cập nhật trong transaction; 50 user thích song song cho đúng 50.
+
+## Cache tag (bài 7)
+
+`GET /api/tags` đọc theo cache-aside: key `conduit:tags` trong Redis, TTL 10 phút, bị xóa khi
+tạo hoặc sửa bài. Redis tắt thì API vẫn trả 200 (đọc DB, log `WARN`). `singleflight` gộp các
+lần cache trống đồng thời: 100 goroutine gọi `List` chỉ truy vấn DB 1 lần.
+`go run ./cmd/seed` ghi thẳng vào DB nên không xóa cache.
+
+## Test
+
+| Nhóm | Lệnh | Cần |
+|---|---|---|
+| Unit (handler, router, service, config) | `go test ./...` | không cần DB, Redis |
+| Integration (`TestIntegration...`, repository) | `go test ./internal/repository -v` | Docker (testcontainers); không có thì SKIP |
+
+`go-race` không có gcc sẽ chạy trong container không có Docker socket, nên nhóm integration bị
+SKIP. Muốn chạy nhóm đó kèm `-race` thì máy phải cài gcc.
+
+Coverage package `handlers`: 87.5%.
+
+```sh
+go test ./... -coverprofile=cover.out && go tool cover -html=cover.out -o cover.html
+```
 
 ## Kiểm tra trước khi commit
 

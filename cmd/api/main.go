@@ -23,6 +23,8 @@ const (
 )
 
 func main() {
+	// Log JSON giống request log của Echo, để mọi dòng lọc được cùng một cách.
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	if err := run(); err != nil {
 		slog.Error("server stopped", "error", err)
 		os.Exit(1)
@@ -57,10 +59,20 @@ func run() error {
 		return err
 	}
 
+	cache, err := service.NewRedisCache(cfg.RedisURL)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := cache.Close(); err != nil {
+			slog.Error("close redis", "error", err)
+		}
+	}()
+
 	e := router.New(router.Options{
 		CORSOrigins: cfg.CORSOrigins,
 		Articles:    repository.NewArticleRepository(db),
-		Tags:        repository.NewTagRepository(db),
+		Tags:        service.NewTagService(repository.NewTagRepository(db), cache, slog.Default()),
 		Comments:    repository.NewCommentRepository(db),
 		Users:       repository.NewUserRepository(db),
 		Social:      repository.NewSocialRepository(db),
