@@ -13,6 +13,9 @@ type Article struct {
 	AuthorID    uint      `gorm:"index;not null"`
 	CreatedAt   time.Time `gorm:"index:idx_articles_created_id,sort:desc,priority:1"` // cho keyset pagination
 	UpdatedAt   time.Time
+	// FavoritesCount là bản đếm sẵn của bảng favorites (phi chuẩn hóa). Chỉ
+	// SocialRepository được cập nhật, bằng phép cộng ngay trong DB.
+	FavoritesCount int64 `gorm:"not null;default:0"`
 
 	Author User // Belongs To
 	// Xóa bài thì DB tự xóa comment và dòng trong article_tags.

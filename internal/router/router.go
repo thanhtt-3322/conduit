@@ -18,6 +18,7 @@ type Options struct {
 	Tags        handlers.TagRepository
 	Comments    handlers.CommentRepository
 	Users       handlers.UserRepository
+	Social      handlers.SocialRepository
 	JWTSecret   []byte
 	Tokens      handlers.TokenIssuer
 	// LoginRatePerMinute giới hạn số lần login mỗi IP; 0 là không giới hạn.
@@ -53,9 +54,9 @@ func register(e *echo.Echo, opts Options) {
 
 	tags := handlers.NewTagHandler(opts.Tags)
 	users := handlers.NewUserHandler(opts.Users, opts.Tokens)
-	profiles := handlers.NewProfileHandler(opts.Users)
-	articles := handlers.NewArticleHandler(opts.Articles, opts.Users)
-	comments := handlers.NewCommentHandler(opts.Articles, opts.Comments, opts.Users)
+	profiles := handlers.NewProfileHandler(opts.Users, opts.Social)
+	articles := handlers.NewArticleHandler(opts.Articles, opts.Users, opts.Social)
+	comments := handlers.NewCommentHandler(opts.Articles, opts.Comments, opts.Users, opts.Social)
 
 	api := e.Group("/api")
 	api.GET("/ping", handlers.Ping)
@@ -67,6 +68,8 @@ func register(e *echo.Echo, opts Options) {
 	api.PUT("/user", users.Update, required)
 
 	api.GET("/profiles/:username", profiles.Get, optional)
+	api.POST("/profiles/:username/follow", profiles.Follow, required)
+	api.DELETE("/profiles/:username/follow", profiles.Unfollow, required)
 
 	ag := api.Group("/articles")
 	owner := auth.RequireArticleOwner(opts.Articles)
@@ -78,6 +81,9 @@ func register(e *echo.Echo, opts Options) {
 	ag.DELETE("/:slug", articles.Delete, required, owner)
 	ag.GET("/:slug/comments", comments.List, optional)
 	ag.POST("/:slug/comments", comments.Create, required)
+	ag.DELETE("/:slug/comments/:id", comments.Delete, required)
+	ag.POST("/:slug/favorite", articles.Favorite, required)
+	ag.DELETE("/:slug/favorite", articles.Unfavorite, required)
 }
 
 // loginLimit chống dò mật khẩu. Bộ đếm nằm trong bộ nhớ nên chỉ đúng khi chạy

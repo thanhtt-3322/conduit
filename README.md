@@ -73,10 +73,23 @@ Mở rộng ngoài đặc tả: `?cursor=` (trang đầu) hoặc `?cursor=<nextC
 
 | | OFFSET | Keyset |
 |---|---|---|
-| Không index `(created_at, id)` | 71.8 ms | 19.7 ms |
-| Có index | 36.0 ms | 0.09 ms |
+| Không index `(created_at, id)` | 85.7 ms | 22.9 ms |
+| Có index | 29.8 ms | 0.08 ms |
 
 Login giới hạn 5 lần/phút mỗi IP (`LOGIN_RATE_PER_MINUTE`, 0 để tắt); lần thứ 6 trả 429.
+
+## Favorite, follow, xóa comment (bài 6)
+
+```sh
+curl -s -X POST localhost:8080/api/articles/seed-2/favorite -H "Authorization: Token $TOKEN"
+# "favorited":true,"favoritesCount":1 — gọi lại nhiều lần vẫn vậy
+curl -s -X POST localhost:8080/api/profiles/jake/follow -H "Authorization: Token $TOKEN"
+# {"profile":{"username":"jake",...,"following":true}}
+```
+
+- `GET /api/articles?favorited=<username>` lọc bài người đó đã thích.
+- Một trang 20 bài cho người đã đăng nhập: 64 câu SELECT khi tính từng bài, còn 6 câu khi gom nhóm.
+- `articles.favorites_count` cập nhật trong transaction; 50 user thích song song cho đúng 50.
 
 ## Kiểm tra trước khi commit
 

@@ -46,14 +46,14 @@ func Open(dsn string, pool config.Pool, logSQL bool) (*gorm.DB, error) {
 }
 
 // Migrate tạo schema. users và tags do golang-migrate quản lý, phần còn lại
-// (articles, comments, article_tags, follows) do AutoMigrate. Vì có quan hệ, AutoMigrate
+// (articles, comments, article_tags, follows, favorites) do AutoMigrate. Vì có quan hệ, AutoMigrate
 // cũng ngó qua users/tags, nên struct của chúng phải khớp file SQL để nó không
 // phải chạy lệnh DDL nào trên hai bảng đó.
 func Migrate(db *gorm.DB, dsn string) error {
 	if err := migrateUp(dsn); err != nil {
 		return err
 	}
-	if err := db.AutoMigrate(&models.Article{}, &models.Comment{}, &models.Follow{}); err != nil {
+	if err := db.AutoMigrate(&models.Article{}, &models.Comment{}, &models.Follow{}, &models.Favorite{}); err != nil {
 		return fmt.Errorf("repository: auto migrate: %w", err)
 	}
 	return nil

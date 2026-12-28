@@ -33,3 +33,19 @@ func (r *CommentRepository) ListByArticle(ctx context.Context, articleID uint) (
 func (r *CommentRepository) Create(ctx context.Context, c *models.Comment) error {
 	return mapError("create comment", r.db.WithContext(ctx).Omit("Author").Create(c).Error)
 }
+
+// FindInArticle tìm comment theo id VÀ bài viết, nên đổi slug trên URL không
+// đụng được tới comment của bài khác.
+func (r *CommentRepository) FindInArticle(ctx context.Context, id, articleID uint) (*models.Comment, error) {
+	var c models.Comment
+	err := r.db.WithContext(ctx).Where("id = ? AND article_id = ?", id, articleID).First(&c).Error
+	if err != nil {
+		return nil, mapError("find comment", err)
+	}
+	return &c, nil
+}
+
+// Delete xóa một comment.
+func (r *CommentRepository) Delete(ctx context.Context, c *models.Comment) error {
+	return mapError("delete comment", r.db.WithContext(ctx).Delete(c).Error)
+}

@@ -63,6 +63,7 @@ func run() error {
 		Tags:        repository.NewTagRepository(db),
 		Comments:    repository.NewCommentRepository(db),
 		Users:       repository.NewUserRepository(db),
+		Social:      repository.NewSocialRepository(db),
 		JWTSecret:   cfg.JWTSecret,
 		Tokens:      service.NewTokenIssuer(cfg.JWTSecret, tokenTTL),
 

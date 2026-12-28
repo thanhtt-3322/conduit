@@ -55,13 +55,17 @@ func (h *ArticleHandler) listByCursor(c *echo.Context, filter repository.Article
 	if err != nil {
 		return err
 	}
+	out, err := presentArticles(c, h.social, articles)
+	if err != nil {
+		return err
+	}
 	var nextCursor *string
 	if next != nil {
 		s := encodeCursor(*next)
 		nextCursor = &s
 	}
 	return c.JSON(http.StatusOK, map[string]any{
-		"articles":   presenter.NewArticles(articles),
+		"articles":   out,
 		"nextCursor": nextCursor,
 	})
 }

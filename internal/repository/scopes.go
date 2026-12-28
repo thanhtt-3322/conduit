@@ -34,6 +34,19 @@ func ByAuthor(username string) scope {
 	}
 }
 
+// FavoritedBy lọc bài mà username đã thích.
+func FavoritedBy(username string) scope {
+	return func(db *gorm.DB) *gorm.DB {
+		if username == "" {
+			return db
+		}
+		return db.
+			Joins("JOIN favorites fav ON fav.article_id = articles.id").
+			Joins("JOIN users fu ON fu.id = fav.user_id").
+			Where("fu.username = ?", username)
+	}
+}
+
 // FollowedBy lọc bài của những người mà userID đang follow.
 func FollowedBy(userID uint) scope {
 	return func(db *gorm.DB) *gorm.DB {

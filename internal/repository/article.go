@@ -34,13 +34,15 @@ func orderTags(tx *gorm.DB) *gorm.DB { return tx.Order("tags.id") }
 type ArticleFilter struct {
 	Tag    string
 	Author string
-	Limit  int
-	Offset int
+	// Favorited là username: chỉ lấy bài người đó đã thích.
+	Favorited string
+	Limit     int
+	Offset    int
 }
 
 // List trả một trang bài khớp bộ lọc, mới nhất trước, và TỔNG số bài khớp.
 func (r *ArticleRepository) List(ctx context.Context, f ArticleFilter) ([]models.Article, int64, error) {
-	return r.page(ctx, f.Limit, f.Offset, ByTag(f.Tag), ByAuthor(f.Author))
+	return r.page(ctx, f.Limit, f.Offset, ByTag(f.Tag), ByAuthor(f.Author), FavoritedBy(f.Favorited))
 }
 
 // Feed trả bài của những người mà userID đang follow.
@@ -73,7 +75,7 @@ type Cursor struct {
 // trang đầu; next = nil là đã hết.
 func (r *ArticleRepository) ListAfter(ctx context.Context, f ArticleFilter, after *Cursor) (articles []models.Article, next *Cursor, err error) {
 	q := r.db.WithContext(ctx).Model(&models.Article{}).
-		Scopes(ByTag(f.Tag), ByAuthor(f.Author), newestFirst)
+		Scopes(ByTag(f.Tag), ByAuthor(f.Author), FavoritedBy(f.Favorited), newestFirst)
 	if after != nil {
 		q = q.Scopes(Before(after.CreatedAt, after.ID))
 	}
@@ -117,7 +119,11 @@ func (r *ArticleRepository) CreateWithTags(ctx context.Context, a *models.Articl
 
 // Update lưu các cột của bài viết, không đụng tới quan hệ.
 func (r *ArticleRepository) Update(ctx context.Context, a *models.Article) error {
-	return mapError("update article", r.db.WithContext(ctx).Omit(clause.Associations).Save(a).Error)
+	return mapError("update article", r.db.WithContext(ctx).
+		// Không ghi đè bộ đếm bằng giá trị đã đọc trước đó: request favorite
+		// chen giữa lúc đọc và lúc lưu sẽ bị mất.
+		Omit(clause.Associations, "FavoritesCount").
+		Save(a).Error)
 }
 
 // Delete xóa hẳn bài viết.

@@ -28,13 +28,14 @@ type ArticleRepository interface {
 
 // ArticleHandler phục vụ /api/articles.
 type ArticleHandler struct {
-	repo  ArticleRepository
-	users UserFinder
+	repo   ArticleRepository
+	users  UserFinder
+	social SocialRepository
 }
 
 // NewArticleHandler nhận dependency qua constructor.
-func NewArticleHandler(repo ArticleRepository, users UserFinder) *ArticleHandler {
-	return &ArticleHandler{repo: repo, users: users}
+func NewArticleHandler(repo ArticleRepository, users UserFinder, social SocialRepository) *ArticleHandler {
+	return &ArticleHandler{repo: repo, users: users, social: social}
 }
 
 // createArticleRequest là DTO riêng: chỉ chứa field client được phép gửi.
@@ -59,10 +60,11 @@ type updateArticleRequest struct {
 
 // listQuery là các query param của danh sách và feed.
 type listQuery struct {
-	Tag    string `query:"tag"`
-	Author string `query:"author"`
-	Limit  int    `query:"limit"`
-	Offset int    `query:"offset"`
+	Tag       string `query:"tag"`
+	Author    string `query:"author"`
+	Favorited string `query:"favorited"`
+	Limit     int    `query:"limit"`
+	Offset    int    `query:"offset"`
 }
 
 const (
@@ -94,7 +96,7 @@ func (h *ArticleHandler) List(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	filter := repository.ArticleFilter{Tag: q.Tag, Author: q.Author, Limit: q.Limit, Offset: q.Offset}
+	filter := repository.ArticleFilter{Tag: q.Tag, Author: q.Author, Favorited: q.Favorited, Limit: q.Limit, Offset: q.Offset}
 	// Phần mở rộng ngoài đặc tả: có ?cursor (kể cả rỗng) là phân trang theo khóa.
 	if c.QueryParams().Has("cursor") {
 		return h.listByCursor(c, filter)
@@ -103,7 +105,7 @@ func (h *ArticleHandler) List(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return writeArticles(c, articles, total)
+	return h.writeArticles(c, articles, total)
 }
 
 // Feed trả GET /api/articles/feed.
@@ -116,14 +118,48 @@ func (h *ArticleHandler) Feed(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return writeArticles(c, articles, total)
+	return h.writeArticles(c, articles, total)
 }
 
-func writeArticles(c *echo.Context, articles []models.Article, total int64) error {
-	return c.JSON(http.StatusOK, map[string]any{
-		"articles":      presenter.NewArticles(articles),
-		"articlesCount": total,
-	})
+func (h *ArticleHandler) writeArticles(c *echo.Context, articles []models.Article, total int64) error {
+	out, err := presentArticles(c, h.social, articles)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusOK, map[string]any{"articles": out, "articlesCount": total})
+}
+
+func (h *ArticleHandler) writeArticle(c *echo.Context, status int, a *models.Article) error {
+	out, err := presentArticles(c, h.social, []models.Article{*a})
+	if err != nil {
+		return err
+	}
+	return c.JSON(status, map[string]any{"article": out[0]})
+}
+
+// Favorite trả POST /api/articles/:slug/favorite.
+func (h *ArticleHandler) Favorite(c *echo.Context) error {
+	return h.setFavorite(c, h.social.Favorite)
+}
+
+// Unfavorite trả DELETE /api/articles/:slug/favorite.
+func (h *ArticleHandler) Unfavorite(c *echo.Context) error {
+	return h.setFavorite(c, h.social.Unfavorite)
+}
+
+func (h *ArticleHandler) setFavorite(c *echo.Context, apply func(ctx context.Context, userID, articleID uint) error) error {
+	a, err := h.find(c)
+	if err != nil {
+		return err
+	}
+	if err := apply(c.Request().Context(), middleware.UserID(c), a.ID); err != nil {
+		return err
+	}
+	// Đọc lại để trả số lượt thích mới nhất.
+	if a, err = h.find(c); err != nil {
+		return err
+	}
+	return h.writeArticle(c, http.StatusOK, a)
 }
 
 // Get trả GET /api/articles/:slug.
@@ -133,7 +169,7 @@ func (h *ArticleHandler) Get(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	return writeArticle(c, http.StatusOK, a)
+	return h.writeArticle(c, http.StatusOK, a)
 }
 
 // Create trả POST /api/articles.
@@ -160,7 +196,7 @@ func (h *ArticleHandler) Create(c *echo.Context) error {
 		return articleWriteError(err)
 	}
 	a.Author = *author
-	return writeArticle(c, http.StatusCreated, a)
+	return h.writeArticle(c, http.StatusCreated, a)
 }
 
 // Update trả PUT /api/articles/:slug, chỉ đổi field có gửi lên.
@@ -191,7 +227,7 @@ func (h *ArticleHandler) Update(c *echo.Context) error {
 	if err := h.repo.Update(c.Request().Context(), a); err != nil {
 		return articleWriteError(err)
 	}
-	return writeArticle(c, http.StatusOK, a)
+	return h.writeArticle(c, http.StatusOK, a)
 }
 
 // Delete trả DELETE /api/articles/:slug.
@@ -224,8 +260,4 @@ func articleWriteError(err error) error {
 		return &presenter.APIError{Status: http.StatusConflict, Field: "title", Message: "has already been taken"}
 	}
 	return err
-}
-
-func writeArticle(c *echo.Context, status int, a *models.Article) error {
-	return c.JSON(status, map[string]any{"article": presenter.NewArticle(*a)})
 }
