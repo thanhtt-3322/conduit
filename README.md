@@ -113,3 +113,4 @@ kẽ hai lần, trên máy còn việc khác đang chạy:
 
 Throughput tăng và p50 giảm ở cả hai đợt (khoảng 14–21%). p99 chỉ giảm ở đợt 1, đợt 2 gần như
 không đổi, nên chưa kết luận được về p99.
+
